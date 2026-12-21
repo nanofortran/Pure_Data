@@ -16,9 +16,8 @@ libwebsockets 4.3.5 and Jansson 2.14:
 - Connection toggle off cancels retries; endpoint switch while enabled
   directs subsequent sends to the new server.
 
-Not yet verified: actual compilation/loading on macOS; actual netChimes data
-transfer against mediatedspaces.net:7777 (the test environment returned
-HTTP 503, so live protocol compatibility still needs checking).
+Not yet verified: actual compilation/loading on macOS; live data transfer
+against a production WebSocket server (local mock servers were used above).
 No macOS binary is supplied. This release is source code.
 
 ## Repeat a local test
