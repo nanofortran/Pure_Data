@@ -13,9 +13,9 @@ static wsj_event *decode(const char *text, wsj_schema *schema, int debug)
 int main(void)
 {
     wsj_url url;
-    assert(wsj_parse_url("wss://mediatedspaces.net:7777", &url));
+    assert(wsj_parse_url("wss://example.org:7777", &url));
     assert(url.tls == 1 && url.port == 7777 && !strcmp(url.path, "/") &&
-           !strcmp(url.address, "mediatedspaces.net"));
+           !strcmp(url.address, "example.org"));
     assert(wsj_parse_url("was://host:7777", &url) && url.tls);
     assert(wsj_parse_url("ws://127.0.0.1:8765/stream?device=1", &url));
     assert(!url.tls && url.port == 8765 && !strcmp(url.path, "/stream?device=1"));
