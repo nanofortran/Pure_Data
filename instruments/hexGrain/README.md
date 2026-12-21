@@ -1,22 +1,26 @@
-# hexGrain 0.3.0 — optimized six-line granular instrument
+# hexGrain 0.4.0 — harmonic, registral and amplitude fields
 
-This is a separate CPU-optimized revision of 0.2.0. It retains the
-six dedicated line engines and both harmonic and registral hexagrams. It is Pure Data Vanilla
+This is a separate revision of the CPU-optimized 0.3.0 instrument.
+It retains six dedicated line engines and adds an amplitude hexagram,
+three independent built-in yarrow casters, and a master volume. It is Pure Data Vanilla
 only; no compilation, graphics libraries, or externals.
 
 ## Run it
 
-1. Extract the entire folder to a new location. Do not merge files with v0.1.0 or v0.2.0.
+1. Extract the entire folder to a new location. Do not merge files with earlier versions.
 2. Open `hexGrain-ui~-help.pd` and enable DSP in Pd.
 3. The help patch loads the original demo automatically by absolute path.
    Look for `hexGrain-loaded: source 132300 44100` in the Pd console.
    Use Reload demo or the file chooser if necessary.
-4. Click different example casting messages for the harmonic and registral
-   fields. Interrupt a transition with a new casting and watch the row
-   indicators continue from the current values.
+4. Click **Cast** above any of the three hexagrams. Each button triggers its
+   own instance of the physical-process castYarrow abstraction. Alternatively
+   click one of the explicit example casting messages below the panel.
+   Interrupt a transition with a new casting and watch the row indicators
+   continue from the current values. No separate package is required.
 5. Use the shared playback position slider, jitter, grain size and stereo
    spread controls. Set Density to 4–8 grains per line. Set Master pitch
-   to a fractional semitone offset (-36 to +36). The help patch routes stereo to DAC with 0.5 gain.
+   to a fractional semitone offset (-36 to +36). Master volume is an
+   overall linear gain of 0–1, default 1. The help patch routes stereo to DAC with 0.5 gain.
 
 Use [hexGrain-ui~] in your own compositions. Keep all abstractions together
 or add the new folder to your Pd search path. The UI has one control inlet
@@ -85,7 +89,7 @@ start range. Loading is still read -resize with no patch-level maximum.
 As in 0.1.0, a long grain/high pitch with a very short loaded sample can
 have its read span clipped, limiting its actual transposition.
 
-## Two independent fields
+## Three independent fields
 
 Each hexagram is six states read from bottom to top:
 
@@ -96,7 +100,7 @@ Each hexagram is six states read from bottom to top:
 | 2 | changing broken x | 0 | 1 |
 | 3 | changing solid o | 1 | 0 |
 
-For both fields, when a new casting occurs:
+For all three fields, when a new casting occurs:
 
 1. Cancel any running transition/mutation and capture the actual current
    six fractions.
@@ -108,7 +112,7 @@ For both fields, when a new casting occurs:
 Interruption of either stage starts a fresh transition from the actual
 current values; no return to zero or snap to the new initial chord.
 Transitions and mutations are independent per hexagram. Set times in ms,
-0–3600000; default transition 5000 and mutation 10000 for both. Curvature
+0–3600000; default transition 5000 and mutation 10000 for each. Curvature
 is independent for each field, range -8..8, default linear (0). Negative
 is fast initially, positive slow initially. The duration and curve settings
 are captured at the start of each casting and used in both stages.
@@ -159,13 +163,56 @@ Thus the total transposition of a grain is
     masterpitch + 2*i + q + 12*(i mod 3 - 2 + upper_choice)
 The central pitches remain six distinct pitch classes even while their
 octave populations redistribute. A stable all-solid initial field
-spans nearly three octaves. Both fields initially have six solid lines. Master pitch defaults to 0
+spans nearly three octaves. All three fields initially have six solid lines. Master pitch defaults to 0
 semitones and adds the same transposition to every line and register.
 Its changes are adopted at the next grain onset. The hexagram numbers
 continue to describe their relative central pitches.
 
-The two fields update every 5 ms; each graphical indicator updates at
+The three fields update every 5 ms; each graphical indicator updates at
 about 30 fps, also with DSP off.
+
+### Amplitude field
+
+The third hexagram independently shapes the gain of each complete line's
+eight-grain (or reduced-density) stereo stream. It uses the same evolving
+fraction q as the harmonic and registral fields, with inverted mapping:
+
+| State | Meaning | Initial gain | Final gain |
+|---|---|---|---|
+| 0 | stable broken | minimum | minimum |
+| 1 | stable solid | maximum | maximum |
+| 2 | changing broken | maximum | minimum |
+| 3 | changing solid | minimum | maximum |
+
+Gain = maximum + (minimum - maximum) * q. The minimum and maximum
+controls accept 0..1 (defaults 0.2 and 1). Internally the two bounds are
+sorted, so the lower number is always the quieter endpoint even if the
+entered settings are reversed. Set minimum gain to 0 to allow a line
+to become silent. The hexagram row shows the target line state and
+current linear gain (not decibels). The line's amplitude is applied to
+the summed stereo grain train via a short 15 ms signal ramp, so changes
+at control-rate ticks do not create clicks. This keeps the work at six
+line envelopes, not 48 independent signal envelopes.
+
+The master volume follows the sum of the six line outputs and is ramped
+over 20 ms. Volume 0 is silence; 1 leaves the normalized mix unchanged.
+The original help patch still uses an additional 0.5 audition gain.
+Muting a line via its amplitude field preserves its running DSP and
+pitch/phase evolution; it is not an additional voice-disable control.
+
+### Built-in yarrow casting
+
+Each field now has a separate [castYarrow] instance, with its own
+pseudorandom stream. The Cast buttons trigger the actual simulated
+50-stalk procedure: separate one, split the remaining 49, remove one
+from the right, count each heap in fours, and repeat three times per
+line. A complete hexagram requires 18 operations. The random cuts are
+balanced across the four possible remainders, preserving the conventional
+6/7/8/9 outcome probabilities of 1/16, 5/16, 7/16, 3/16. The bundled
+abstractions are copied unchanged from the separate castYarrow project.
+The three castings are independent and manual; the built-in casters do
+not schedule automatic recast intervals. External control from _hex
+remains available.
 
 ## Messages
 
@@ -181,6 +228,7 @@ Shared controls:
     density 8
     masterpitch -12
     masterpitch 0
+    mastervolume 0.8
 
 Harmonic controls:
 
@@ -189,6 +237,7 @@ Harmonic controls:
     transition 5000
     trajtime 10000
     trajcurve 0
+    castharm
 
 Registral controls:
 
@@ -197,13 +246,24 @@ Registral controls:
     regtransition 15000
     regtrajtime 30000
     regtrajcurve 0
+    castreg
+
+Amplitude controls:
+
+    amphex 1365
+    amplines 1 2 0 3 0 1
+    amptransition 10000
+    amptrajtime 30000
+    amptrajcurve 0
+    ampmin 0.2
+    ampmax 1
+    castamp
 
 Each packed input is a 12-bit integer 0–4095, bottom pair least
 significant. Each six-state list starts at the bottom. The corresponding
 numeric states are clipped/truncated to 0..3; wrong-length lists are
-ignored. You can connect two independent [castYarrow] objects (from the
-separate castYarrow package) via [hex $1( and [reghex $1( messages directly to
-this instrument.
+ignored. You can also connect three external [castYarrow] objects via [hex $1(,
+[reghex $1(, and [amphex $1( messages directly to this instrument.
 
 For arbitrary paths containing spaces use the Open file button or one
 Pd symbol. For the standalone DSP engine [hexGrainTrain~ arrayname],
@@ -212,13 +272,15 @@ the first two outlets are sound, third outlet carries:
     harmonic values <6 fractions>
     registral lines <6 states>
     registral values <6 fractions>
+    amplitude lines <6 states>
+    amplitude values <6 fractions>
 The values are bottom-up 0..1 fractions, not absolute pitches.
 Use the same source <frames> <sample-rate> input as 0.1.0 if loading the
 buffer outside the UI.
 
 ## Source layout
 
-- hexGrain-ui~: visible two-field GOP panel and shared loading/control.
+- hexGrain-ui~: visible three-field GOP panel and shared loading/control.
 - hexGrainTrain~: master clock and six complete line engines.
 - hexGrainLine~: one train of up to eight active phase-offset voices.
 - hexDensity: fades and broadcasts density.
@@ -230,7 +292,9 @@ buffer outside the UI.
 - hexMorphField: generic interruptible transition + mutation engine.
 - hexDecode / hexDigit / hexState: four-state decoder.
 - hexEndpoints / hexMorphValue: endpoint mapping and segment interpolation.
-- hexLine / regHexLine: harmonic and registral GOP rows.
+- hexLine / regHexLine / ampHexLine: three kinds of GOP row.
+- hexAmpMap / hexLineAmplitude: shared gain mapping and one amplitude ramp per line.
+- castYarrow / yarrowLine / yarrowRound / yarrowCount: bundled physical-process casters.
 - grainFile-loader: unchanged from the working 0.1.0 loader, retaining
   absolute demo path tracing, resizable buffer and mute-on-load behavior.
 
@@ -239,10 +303,11 @@ buffer outside the UI.
 Run `python3 check_patches.py` from the folder. Static patch graph checks,
 all 4096 packed castings, density 4–8 phase interleaving, 30,000 interrupted
 transition/mutation simulations, pitched read-index checks and 50,000
-control-rate geometry equivalence/master transposition checks were run. The script checks a mathematical model and the serialized
+control-rate geometry equivalence/master transposition checks were run,
+plus 30,000 amplitude/master gain checks and exhaustive yarrow cut enumeration. The script checks a mathematical model and the serialized
 Pd patch topology; it is not a substitute for auditioning or rendering the
 actual patch. Pd is not installed in the build environment so please
 test it on your Mac. For CPU comparison, first load the same sound file
-and use density 8, master pitch 0, and the same grain controls as v0.2.0;
+and use density 8, master pitch 0, and the same grain controls as v0.3.0;
 then reduce density to 4 and compare Pd’s CPU load. Report any console
 errors or DSP overload.

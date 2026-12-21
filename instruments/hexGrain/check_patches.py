@@ -60,9 +60,13 @@ def ports(entry):
     if name=='tabread4~':return ('s','c'),('s',) # legacy onset inlet
     if name in ('sig~','line~'):return ('c',),('s',)
     if name=='snapshot~':return ('s',),('c',)
+    if name=='list' and args and args[0]=='split':return ('c','c'),('c','c','c')
     if name in ('max','-','+','*','/','div','mod','==','f','symbol','spigot','list','delay','metro','tabread'):return ('c','c'),('c',)
     if name=='line':return ('c','c','c'),('c',)
     if name in ('change','int','openpanel','bng','nbx','hsl','cnv','pdcontrol','makefilename'):return ('c',),('c',)
+    if name in ('random','until'):return ('c','c'),('c',)
+    if name=='tabwrite':return ('c','c'),()
+    if name=='list' and args and args[0]=='split':return ('c','c'),('c','c','c')
     if name=='array':return ('c','c'),('c',)
     raise ValueError(line)
 def validate(canvas):
@@ -128,6 +132,7 @@ assert (ROOT/'hexGrainRead~.pd').read_text().count(' samphold~;')==2
 assert (ROOT/'hexGrainVoice~.pd').read_text().count(' samphold~;')==1
 assert len(re.findall(r' hexLine ',(ROOT/'hexGrain-ui~.pd').read_text()))==6
 assert len(re.findall(r' regHexLine ',(ROOT/'hexGrain-ui~.pd').read_text()))==6
+assert len(re.findall(r' ampHexLine ',(ROOT/'hexGrain-ui~.pd').read_text()))==6
 print('4096 castings / all mutation endpoints and curves / 30,000 stereo, Hann and pitched jitter checks passed.')
 print('No live Pd runtime or audio/GUI rendering performed.')
 
@@ -246,3 +251,52 @@ for _ in range(50000):
     assert math.isclose((2**((central+12)/12))/ratio,2,rel_tol=1e-12)
 print('Densities 4–8: active counts, even phase spacing, and gain checks passed.')
 print('50,000 control-rate geometry equivalence, jitter, octave and master-pitch checks passed.')
+
+# Third independent field and one gain ramp per complete train.
+engine=(ROOT/'hexGrainTrain~.pd').read_text()
+assert engine.count(' hexMorphField ')==3
+assert engine.count(' castYarrow;')==3
+assert 'route castharm castreg castamp' in engine
+assert 'route size spread density mastervolume' in engine
+assert 'hexLineAmplitude' in (ROOT/'hexGrainLine~.pd').read_text()
+assert 'hexLineAmplitude' not in (ROOT/'hexGrainVoice~.pd').read_text()
+def linear_gain(q,low,high):
+    low,high=sorted((low,high))
+    return high+(low-high)*q
+for _ in range(30000):
+    low,high=rng.random(),rng.random()
+    start=rng.random();state=rng.randrange(4);e,f=endpoints(state)
+    tr=rng.uniform(1,60000);mu=rng.uniform(1,60000);k=rng.uniform(-8,8)
+    current=morph(start,e,f,rng.uniform(0,tr+mu),tr,mu,k)
+    value=linear_gain(current,low,high)
+    assert min(low,high)-1e-12<=value<=max(low,high)+1e-12
+    # Stable endpoints and changing directions
+    assert math.isclose(linear_gain(0,low,high),max(low,high),abs_tol=1e-12)
+    assert math.isclose(linear_gain(1,low,high),min(low,high),abs_tol=1e-12)
+    if state==2:assert linear_gain(f,low,high)<=linear_gain(e,low,high)
+    if state==3:assert linear_gain(f,low,high)>=linear_gain(e,low,high)
+    # Capture on a new casting: amplitude is continuous for unchanged bounds.
+    ne,nf=endpoints(rng.randrange(4))
+    assert math.isclose(linear_gain(morph(current,ne,nf,0,tr,mu,k),low,high),value,abs_tol=1e-12)
+    master=rng.random()
+    assert 0<=master*value<=1+1e-12
+print('30,000 amplitude and master-volume simulations passed.')
+# Enumerate the actual split-and-count method bundled with the three casters.
+from fractions import Fraction
+from collections import defaultdict
+dist={49:Fraction(1)}
+def rem(n):
+    while n>4:n-=4
+    return n
+for step in range(3):
+    next_dist=defaultdict(Fraction)
+    for n,p in dist.items():
+        cuts=list(range(2,2+4*((n-2)//4)))
+        for l in cuts:
+            r=n-l-1
+            removed=1+rem(l)+rem(r)
+            assert removed in ((5,9) if step==0 else (4,8))
+            next_dist[n-removed]+=p/len(cuts)
+    dist=next_dist
+assert {n//4:p for n,p in sorted(dist.items())}=={6:Fraction(1,16),7:Fraction(5,16),8:Fraction(7,16),9:Fraction(3,16)}
+print('Bundled yarrow algorithm: conventional line probabilities verified by enumerating physical cuts.')

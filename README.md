@@ -1,13 +1,79 @@
 # Pure_Data
-A place for Pd development and bespoke tools and such
 
-## Project layout
+A place for Pd development and bespoke tools, including network audio
+externals, reusable abstractions and instruments developed for the
+[_hex](https://github.com/nanofortran/_hex) and
+[netChimes](https://github.com/nanofortran/netChimes2027) projects.
 
-- [`externals/icecast/`](externals/icecast/) — Icecast audio streaming external (`icecast~`), version 0.1.0.
-- [`externals/websocket/`](externals/websocket/) — WebSocket JSON client (`wsjson`), version 0.1.0.
-- `abstractions/` — reusable Pd abstractions.
-- `instruments/hexGranul8/` — granular synthesis instrument.
-- `examples/` — example patches.
-- `docs/` — development documentation.
+## Externals
 
-The Icecast and WebSocket external sources are available. Other project directories are initial scaffolding pending source and patch imports.
+| Project | Version | Description |
+| --- | --- | --- |
+| [icecast~](externals/icecast/) | 0.1.0 | Icecast audio streaming external; see its README for macOS and Linux builds. |
+| [wsjson](externals/websocket/) | 0.1.0 | WebSocket JSON client with filtering and reconnect support; see its README for build and usage notes. |
+
+## Pure Data Vanilla abstractions
+
+| Project | Version | Description |
+| --- | --- | --- |
+| [castYarrow](abstractions/castYarrow/) | 0.1.0 | Independent I Ching casting abstraction simulating the yarrow-stalk procedure. |
+| [grainVoice](abstractions/grainVoice/) | 0.1.0 | Single grain voice, staggered grain trains, sample loader and graphical control abstraction; baseline for hexGrain. |
+
+## Instruments
+
+| Project | Version | Description |
+| --- | --- | --- |
+| [hexGrain](instruments/hexGrain/) | 0.4.0 | Six dedicated granular pitch streams controlled by harmonic, registral and amplitude hexagrams; built-in independent yarrow casters, adjustable density, master pitch and volume. |
+| [windGrain](instruments/windGrain/) | 0.1.0 | Stereo, bang-triggered 16-voice granular sampler for wind-actuated events. |
+| [windFlow](instruments/windFlow/) | 0.1.0 | Continuous granular sampler with 64 independent grain clocks, ADSR, autonomous drift, hexatonic pitch trajectories and DSP sleep. |
+
+The instrument and abstraction directories are self-contained snapshots.
+Keep each project's patches and included original synthetic demo WAV
+together; duplicated helper abstractions are intentional to preserve
+the standalone packages. Avoid putting multiple projects with identically
+named helpers on one global Pd search path.
+
+### Getting started
+
+Open the indicated help patch in Pd Vanilla and follow the project's README.
+The abstractions and instruments do not need C compilation or additional
+externals. Enable DSP for the audio instruments and start at a moderate
+monitoring level.
+
+- [castYarrow-help.pd](abstractions/castYarrow/castYarrow-help.pd)
+- [grainVoice~-help.pd](abstractions/grainVoice/grainVoice~-help.pd)
+- [grainTrain-ui~-help.pd](abstractions/grainVoice/grainTrain-ui~-help.pd)
+- [hexGrain-ui~-help.pd](instruments/hexGrain/hexGrain-ui~-help.pd)
+- [windGrain~-help.pd](instruments/windGrain/windGrain~-help.pd)
+- [windFlow~-help.pd](instruments/windFlow/windFlow~-help.pd)
+
+External build instructions and tests remain in their respective directories.
+
+### Development history
+
+The four hexGrain revisions are preserved in Git history at
+`instruments/hexGrain/`, in order:
+
+- **0.1.0:** eight-grain hexagram instrument.
+- **0.2.0:** six dedicated streams and harmonic/registral fields.
+- **0.3.0:** optimized six-line engine, selectable grain density and master pitch.
+- **0.4.0:** independent amplitude field, built-in yarrow casters and master volume.
+
+Consult the project README at each historical commit for that version's
+specific instructions. Do not merge files from different versions.
+The two saved grainVoice 0.1.0 archive names contained identical bytes;
+the repository preserves the baseline once.
+
+### Validation
+
+Included Python static-patch and mathematical/model checks pass for each
+imported version. The checks do not replace interactive Pd testing, audio
+audition, or real-time CPU/performance measurements. No new live Pd runtime
+test was performed for this import.
+
+## Other directories
+
+- `instruments/hexGranul8/` — earlier project-name placeholder; see hexGrain
+  for the saved granular instrument implementation.
+- `examples/` — example patch scaffolding.
+- `docs/` — development documentation scaffolding.
