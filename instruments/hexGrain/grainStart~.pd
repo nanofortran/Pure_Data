@@ -12,9 +12,9 @@
 #X obj 780 65 inlet~;
 #X obj 205 120 expr~ max(0\, $v1 - 4 - $v2);
 #X text 205 148 Available range of legal start indices (minus guard samples).;
-#X obj 20 185 *~;
+#X obj 20 185 expr~ min($v3\, $v1*max(0\, $v2-4));
 #X obj 590 185 expr~ min($v3\, $v1 * $v2 / 1000);
-#X text 20 215 Center position in frames;
+#X text 20 215 Shared playhead in frames (clamped to legal start).;
 #X text 590 215 Jitter range converted from ms to frames;
 #X obj 20 255 expr~ max(0\, $v1 - $v2);
 #X obj 350 255 expr~ min($v3\, $v1 + $v2);
@@ -28,7 +28,8 @@
 #X connect 7 0 11 0;
 #X connect 8 0 11 1;
 #X connect 6 0 13 0;
-#X connect 11 0 13 1;
+#X connect 7 0 13 1;
+#X connect 11 0 13 2;
 #X connect 9 0 14 0;
 #X connect 10 0 14 1;
 #X connect 11 0 14 2;

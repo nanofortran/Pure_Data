@@ -1,97 +1,93 @@
-# hexGrain~ 0.1.0 — eight-grain hexagram instrument
+# hexGrain 0.2.0 — six dedicated granular pitch streams
 
-A new branch of the tested grainVoice baseline. Pure Data Vanilla only;
-no compilation, package installation, or external graphics libraries.
-The original mono granulator is unchanged.
+This is a new, separate version of the tested 0.1.0 eight-grain instrument,
+with both harmonic and registral hexagrams visible. It is Pure Data Vanilla
+only; no compilation, graphics libraries, or externals.
 
 ## Run it
 
-1. Unzip the archive; keep all the included patches and demo.wav together.
-2. Open `hexGrain-ui~-help.pd` in Pure Data.
-3. The demo is loaded from the help patch folder using pdcontrol.
-   If necessary click Reload demo or Open file. The Pd console prints
-   the demo path, soundfiler read arguments, and a successful
-   hexGrain-loaded: source <frames> <sample-rate> message.
-   Enable DSP in Pd's Audio menu to hear the demo. The help patch
-   attenuates each channel to 0.2 before DAC.
-4. Click a casting message underneath the panel. Try
-   `lines 1 2 0 3 0 1` to see an ascending changing broken line and a
-   descending changing solid line at the same time.
-5. Use Open file to choose your own sample. The grain position slider
-   scrubs the center of the legal read-start range.
+1. Extract the entire folder to a new location. Do not merge files with v0.1.0.
+2. Open `hexGrain-ui~-help.pd` and enable DSP in Pd.
+3. The help patch loads the original demo automatically by absolute path.
+   Look for `hexGrain-loaded: source 132300 44100` in the Pd console.
+   Use Reload demo or the file chooser if necessary.
+4. Click different example casting messages for the harmonic and registral
+   fields. Interrupt a transition with a new casting and watch the row
+   indicators continue from the current values.
+5. Use the shared playback position slider, jitter, grain size and stereo
+   spread controls. The help patch routes stereo to DAC with 0.5 gain.
 
-From the extracted folder, you can also run:
+Use [hexGrain-ui~] in your own compositions. Keep all abstractions together
+or add the new folder to your Pd search path. The UI has one control inlet
+and two audio outlets. All internal processing is hidden behind the
+graph-on-parent panel. Its waveform is the single actual source table.
 
-    pd -path . hexGrain-ui~-help.pd
+## Six sustained granulators
 
-Create [hexGrain-ui~] in your own patch. One message inlet, two audio
-outlets (left and right). All internal processing is behind the
-graph-on-parent panel. The waveform and six row abstractions belong
-to this instance; multiple instruments are independent.
+There are six complete eight-grain instruments, one for each line of the
+harmonic hexagram. This is not an eight-voice engine that hockets randomly
+among six pitches. Each line engine has its own central pitch and register
+field. Every grain in a line's train belongs to that line.
 
-## Panel
+The six engines share one mono source file, one position control, grain
+duration, jitter range, and stereo spread amount. Every individual grain
+has its own independent jitter realization, octave choice, and random stereo
+position, latched at its onset. Pitch and octave remain constant within the
+grain; future grains adopt the current field.
 
-- Grain size (ms): 10 to 2000. Default 100.
-- Jitter (ms): random read-start offset of up to +/- this value on
-  each grain, restricted to the legal buffer interval. Default 0.
-- Grain position: 0 to 1. Linked to the waveform position slider.
-- Stereo spread: 0 to 1. Default 0.
-- Mutation (ms): duration of the next casting's pitch trajectories.
-  Default 10000, range 0 to 3600000.
-- Curvature: shape of the next casting's trajectories. Default 0
-  (linear), range -8 to 8. Negative = fast initial movement;
-  positive = slow initial movement.
-- Hexagram: six native canvas graphics, read bottom to top.
-  x marks a changing broken line, o marks a changing solid line.
-- Pitch: stable note name or changing pair (for example C>C#).
-  These are reference names: C means the original playback pitch,
-  not a detected absolute pitch in the recording.
-- Trajectory: the marker travels from the lower member of the pitch
-  pair (left) to the upper member (right), or vice versa.
-- Semitones: current fractional transposition for each line,
-  rounded to hundredths in the display. The trajectory and number
-  indicators are display-only; clicking them does not control pitch.
+Each train contains eight evenly staggered Hann-windowed grains. The master
+phasor runs at 1000 / grain_size_ms Hz. For line i (0..5) and voice j
+(0..7), the phase is wrap(master + i/48 + j/8), so all 48 grain onsets are
+interleaved, while each line has eight overlapping grains at its assigned
+pitch. Stereo gain is equal-power, with independent random position within
+[-spread,+spread]. Each line's output is normalized by 1/4, and the sum of
+six lines by 1/6, preventing clipping from fully correlated input. (The
+result may be quieter than the original single train, depending on source.)
 
-The visual field works without DSP. The harmonic field updates at
-5 ms intervals during mutations and the graphical pitch status is
-sampled at approximately 30 frames per second. No remote graphics
-process is necessary.
+The playhead now describes a shared actual location within the sample, not
+a ratio of each voice's differently sized legal start interval. Each reader
+clamps its nominal center to the latest safe start if its requested span
+would run past the end. Random jitter remains constrained to the legal
+start range. Loading is still read -resize with no patch-level maximum.
+As in 0.1.0, a long grain/high pitch with a very short loaded sample can
+have its read span clipped, limiting its actual transposition.
 
-## Messages
+## Two independent fields
 
-Send messages to the left inlet of [hexGrain-ui~]:
+Each hexagram is six states read from bottom to top:
 
-    open
-    read demo.wav
-    size 100
-    position 0.5
-    jitter 100
-    spread 1
-    trajtime 10000
-    trajcurve 0
-    lines 1 2 0 3 0 1
-    hex 1365
+| State | Line | Initial fraction | Final fraction |
+|---|---|---:|---:|
+| 0 | stable broken | 1 | 1 |
+| 1 | stable solid | 0 | 0 |
+| 2 | changing broken x | 0 | 1 |
+| 3 | changing solid o | 1 | 0 |
 
-Use the Open button for paths containing spaces, or provide a single
-Pd symbol. The loader uses soundfiler read -resize, with no
-patch-imposed buffer size cap. Actual file size is limited by Pd
-and system memory. Stereo input files are read as mono (first
-channel), then spatialized by the grains. The loader fades out before
-loading and fades in on success.
+For both fields, when a new casting occurs:
 
-## Hexagram encoding for _hex
+1. Cancel any running transition/mutation and capture the actual current
+   six fractions.
+2. Transition each fraction from its currently held value to the new
+   casting's initial fraction.
+3. Mutate each changing line from that initial fraction toward its final
+   fraction. Stable lines simply remain at their destinations.
 
-The first state corresponds to the bottom line. State codes:
+Interruption of either stage starts a fresh transition from the actual
+current values; no return to zero or snap to the new initial chord.
+Transitions and mutations are independent per hexagram. Set times in ms,
+0–3600000; default transition 5000 and mutation 10000 for both. Curvature
+is independent for each field, range -8..8, default linear (0). Negative
+is fast initially, positive slow initially. The duration and curve settings
+are captured at the start of each casting and used in both stages.
+A zero duration intentionally makes that stage immediate.
 
-| state | binary | line | start | end |
-| --- | --- | --- | --- | --- |
-| 0 | 00 | stable broken | upper pitch | upper pitch |
-| 1 | 01 | stable solid | lower pitch | lower pitch |
-| 2 | 10 | changing broken | lower pitch | upper pitch |
-| 3 | 11 | changing solid | upper pitch | lower pitch |
+### Harmonic field
 
-| bottom-up line | solid (lower) | broken (upper) |
-| --- | --- | --- |
+The pitch fraction q slides between each corresponding pair of pitches.
+Line i, indexed from zero, has a central transposition of 2*i + q semitones.
+
+| Line | Solid | Broken |
+|---|---|---|
 | 1 | C (0) | C# (1) |
 | 2 | D (2) | D# (3) |
 | 3 | E (4) | F (5) |
@@ -99,73 +95,108 @@ The first state corresponds to the bottom line. State codes:
 | 5 | G# (8) | A (9) |
 | 6 | A# (10) | B (11) |
 
-`lines` takes six numeric states. Individual values are clipped to
-0–3 and truncated to integers; lists of the wrong length are ignored.
-`hex` takes a packed integer 0–4095 where the bottom pair is the
-least significant pair: state_i = floor(hex / 4^i) mod 4, i=0...5.
+C means the source sample's original playback pitch, not a detected
+absolute tuning. The harmonic display shows the current central
+transposition, before octave displacement. Its state glyph and pitch
+label describe the incoming casting, while the slider and number indicate
+the actual continuously evolving field.
 
-Examples:
-- hex 0: all stable broken.
-- hex 1365: all stable solid.
-- hex 2730: all changing broken (rising).
-- hex 4095: all changing solid (falling).
+### Registral field
 
-The default field is all stable solid. A new casting restarts
-the trajectories immediately from their respective initial pitches;
-duration and curvature are captured at that cast and apply to all
-changing lines. Existing grains retain the pitch chosen at onset.
-Trajectories remain at their destination after completion.
+Each line has two possible octave displacements:
 
-## DSP and stereo spread
+| Line | Solid / lower | Broken / upper |
+|---|---:|---:|
+| 1 | -2 | -1 |
+| 2 | -1 | 0 |
+| 3 | 0 | +1 |
+| 4 | -2 | -1 |
+| 5 | -1 | 0 |
+| 6 | 0 | +1 |
 
-The eight copies of hexGrainVoice~ share a phase-locked phasor,
-staggered by voice_index/8 and wrapped to 0–1. Each onset independently
-chooses one of the six currently displayed pitches with equal
-probability. The grain retains that pitch throughout its duration;
-changing lines modify the pitch field for future grains, rather than
-glissing individual already-sounding grains.
+For register fraction r, each new grain in that line independently
+chooses the upper octave with probability r, otherwise the lower.
+Stable endpoints use their respective octave with certainty. Changing
+lines gradually redistribute grains between octaves instead of glissing
+through intervening pitches. During a transition between registral
+castings, the probability itself morphs from the current value to the
+entry value. Its display reads percent chance of the upper octave.
 
-For transposition p (semitones), playback multiplier = 2^(p/12).
-The selected ratio modifies the read span, not the phasor duration or
-Hann envelope. As in the baseline, a span too large for the loaded
-file is clamped to protect the interpolation window, so a very short
-file combined with long, high-pitched grains can limit the actual
-transposition. Size changes may temporarily alter active grain
-playback speed because the shared phasor changes immediately.
+Thus the total transposition of a grain is
+    2*i + q + 12*(i mod 3 - 2 + upper_choice)
+The central pitches remain six distinct pitch classes even while their
+octave populations redistribute. A stable all-solid initial field
+spans nearly three octaves. Both fields initially have six solid lines.
 
-Each grain also chooses a fresh position uniformly within
-[-spread,+spread] and holds it until its next onset. For the held
-position v, left gain = sqrt((1-v)/2), right gain = sqrt((1+v)/2).
-At spread 0 the two channels are identical (centered mono at
-equal-power gain); at spread 1 the full stereo range is available.
-This is an independent random distribution, not a fixed placement
-of the eight voices. Each channel is normalized by 1/4, as in the
-mono baseline.
+The two fields update every 5 ms; each graphical indicator updates at
+about 30 fps, also with DSP off.
 
-The tested grainStart~ abstraction is copied unchanged from the baseline.
-The grainFile-loader abstraction retains its tested load/fade logic and
-adds a console print of the outgoing soundfiler message. The reader's legacy-compatible
-tabread4~ onset inlet still receives a control float, not a signal.
+## Messages
 
-## Source organization
+Shared controls:
 
-- hexGrain-ui~.pd — panel, file loading and scoped control buses.
-- hexGrainTrain~.pd — standalone engine (argument = mono sample array,
-  one message input, stereo signal outputs, third outlet for status
-  messages `lines ...` and `pitches ...` in bottom-up order).
-- hexField.pd — casting, pitch table, trajectory and status.
-- hexDigit.pd / hexState.pd / hexPitch.pd — small control helpers.
-- hexLine.pd — reusable graph-on-parent row of the hexagram.
-- hexGrainVoice~.pd — phase offset and independent stereo spread.
-- hexGrainRead~.pd — Hann-windowed sample reader, pitch and jitter.
-- grainFile-loader.pd / grainStart~.pd — baseline helpers (loader includes diagnostics).
+    open
+    read demo.wav
+    size 100
+    position 0.5
+    jitter 100
+    spread 1
+
+Harmonic controls:
+
+    hex 1365
+    lines 1 2 0 3 0 1
+    transition 5000
+    trajtime 10000
+    trajcurve 0
+
+Registral controls:
+
+    reghex 2730
+    reglines 2 1 3 0 2 3
+    regtransition 15000
+    regtrajtime 30000
+    regtrajcurve 0
+
+Each packed input is a 12-bit integer 0–4095, bottom pair least
+significant. Each six-state list starts at the bottom. The corresponding
+numeric states are clipped/truncated to 0..3; wrong-length lists are
+ignored. You can connect two independent [castYarrow] objects (from the
+separate castYarrow package) via [hex $1( and [reghex $1( messages directly to
+this instrument.
+
+For arbitrary paths containing spaces use the Open file button or one
+Pd symbol. For the standalone DSP engine [hexGrainTrain~ arrayname],
+the first two outlets are sound, third outlet carries:
+    harmonic lines <6 states>
+    harmonic values <6 fractions>
+    registral lines <6 states>
+    registral values <6 fractions>
+The values are bottom-up 0..1 fractions, not absolute pitches.
+Use the same source <frames> <sample-rate> input as 0.1.0 if loading the
+buffer outside the UI.
+
+## Source layout
+
+- hexGrain-ui~: visible two-field GOP panel and shared loading/control.
+- hexGrainTrain~: master clock and six complete line engines.
+- hexGrainLine~: one train of eight phase-offset voices.
+- hexGrainVoice~: jittered grain reader with independent stereo position.
+- hexGrainRead~: dedicated pitch, probabilistic octave and latched read span.
+- hexMorphField: generic interruptible transition + mutation engine.
+- hexDecode / hexDigit / hexState: four-state decoder.
+- hexEndpoints / hexMorphValue: endpoint mapping and segment interpolation.
+- hexLine / regHexLine: harmonic and registral GOP rows.
+- grainStart~: common position and bounded independent jitter.
+- grainFile-loader: unchanged from the working 0.1.0 loader, retaining
+  absolute demo path tracing, resizable buffer and mute-on-load behavior.
 
 ## Validation
 
-`python3 check_patches.py` checks patch graph connections, known signal
-and message ports, separator serialization, all 4096 hexagram encodings,
-mutation endpoints/directions/curvature, overlap gain, stereo power,
-and 30,000 random pitched sample-index and jitter bounds cases.
-No installed Pd runtime was available in the build environment, so the
-actual audio output, fonts, graph-on-parent rendering and native GUI
-updates still need testing in your local Pd installation.
+Run `python3 check_patches.py` from the folder. Static patch graph checks,
+all 4096 packed castings, 48-voice phase interleaving, 30,000 interrupted
+transition/mutation simulations and 30,000 register and pitched read-index
+checks were run. The script checks a mathematical model and the serialized
+Pd patch topology; it is not a substitute for auditioning or rendering the
+actual patch. Pd is not installed in the build environment so please
+test it on your Mac and report any error console messages or DSP overload.

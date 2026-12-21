@@ -1,0 +1,18 @@
+#N canvas 60 60 650 270 12;
+#X obj 20 35 inlet;
+#X obj 20 65 t f b b;
+#X obj 225 100 f \$2;
+#X obj 225 135 tabread \$1-from;
+#X obj 415 100 f \$2;
+#X obj 415 135 tabread \$1-to;
+#X obj 20 175 expr $f2 + ($f3-$f2)*$f1;
+#X obj 20 215 outlet;
+#X connect 0 0 1 0;
+#X connect 1 2 2 0;
+#X connect 2 0 3 0;
+#X connect 1 1 4 0;
+#X connect 4 0 5 0;
+#X connect 3 0 6 1;
+#X connect 5 0 6 2;
+#X connect 1 0 6 0;
+#X connect 6 0 7 0;

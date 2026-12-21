@@ -7,7 +7,7 @@
 #X obj 20 155 +~;
 #X obj 20 185 wrap~;
 #X obj 220 190 r \$3-params;
-#X obj 20 230 hexGrainRead~ \$2 \$3;
+#X obj 20 230 hexGrainRead~ \$2 \$3 \$4;
 #X obj 510 55 r \$3-spread;
 #X obj 510 85 sig~ 0;
 #X obj 370 85 noise~;

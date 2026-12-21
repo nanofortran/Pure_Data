@@ -59,7 +59,7 @@ def ports(entry):
     if name=='tabread4~':return ('s','c'),('s',) # legacy onset inlet
     if name in ('sig~','line~'):return ('c',),('s',)
     if name=='snapshot~':return ('s',),('c',)
-    if name in ('max','-','+','*','/','div','mod','==','f','symbol','spigot','list','delay','metro'):return ('c','c'),('c',)
+    if name in ('max','-','+','*','/','div','mod','==','f','symbol','spigot','list','delay','metro','tabread'):return ('c','c'),('c',)
     if name=='line':return ('c','c','c'),('c',)
     if name in ('change','int','openpanel','bng','nbx','hsl','cnv','pdcontrol','makefilename'):return ('c',),('c',)
     if name=='array':return ('c','c'),('c',)
@@ -126,5 +126,68 @@ assert 'read -resize' in (ROOT/'grainFile-loader.pd').read_text()
 assert (ROOT/'hexGrainRead~.pd').read_text().count(' samphold~;')==2
 assert (ROOT/'hexGrainVoice~.pd').read_text().count(' samphold~;')==1
 assert len(re.findall(r' hexLine ',(ROOT/'hexGrain-ui~.pd').read_text()))==6
+assert len(re.findall(r' regHexLine ',(ROOT/'hexGrain-ui~.pd').read_text()))==6
 print('4096 castings / all mutation endpoints and curves / 30,000 stereo, Hann and pitched jitter checks passed.')
 print('No live Pd runtime or audio/GUI rendering performed.')
+
+# Six fixed line identities, eight voices per line.
+assert 'clone hexGrainLine~ 6' in (ROOT/'hexGrainTrain~.pd').read_text()
+assert 'clone hexGrainVoice~ 8' in (ROOT/'hexGrainLine~.pd').read_text()
+reader=(ROOT/'hexGrainRead~.pd').read_text()
+assert 'sig~ \\$3;' in reader and 'tabread~ \\$2-hq;' in reader and 'tabread~ \\$2-rq;' in reader
+assert 'tabread~ \\$2-pitches' not in reader
+for trial in range(2000):
+    phase=rng.random()
+    phases=[(phase+j/48+i/8)%1 for j in range(6) for i in range(8)]
+    phases.sort()
+    assert all(abs((b-a)-1/48)<1e-12 for a,b in zip(phases,phases[1:]))
+    assert abs(sum(.5-.5*math.cos(2*math.pi*p) for p in phases)-24)<1e-11
+
+# Two segments per casting: morph FROM captured fraction to entry,
+# then mutate from entry to destination. Validate all states and both fields.
+def endpoints(state):
+    return float(state in (0,3)),float(state in (0,2))
+def morph(start,entry,end,elapsed,transition,mutation,k):
+    if elapsed>=transition+mutation:return end
+    if transition>0 and elapsed<transition:
+        return start+(entry-start)*curve(elapsed/transition,k)
+    if mutation>0 and elapsed-transition<mutation:
+        return entry+(end-entry)*curve(max(0,elapsed-transition)/mutation,k)
+    return end
+for _ in range(30000):
+    start=rng.random();state=rng.randrange(4)
+    entry,end=endpoints(state)
+    transition=rng.uniform(1,60000);mutation=rng.uniform(1,60000);k=rng.uniform(-8,8)
+    assert math.isclose(morph(start,entry,end,0,transition,mutation,k),start,abs_tol=1e-12)
+    assert math.isclose(morph(start,entry,end,transition,transition,mutation,k),entry,abs_tol=1e-12)
+    assert math.isclose(morph(start,entry,end,transition+mutation,transition,mutation,k),end,abs_tol=1e-12)
+    at=rng.uniform(0,transition+mutation)
+    current=morph(start,entry,end,at,transition,mutation,k)
+    e2,g2=endpoints(rng.randrange(4))
+    assert 0<=current<=1
+    assert math.isclose(morph(current,e2,g2,0,transition,mutation,k),current,abs_tol=1e-12)
+    # At a mutation boundary the direction remains correct.
+    if state==2:assert morph(start,entry,end,transition+mutation/2,transition,mutation,k)>entry
+    if state==3:assert morph(start,entry,end,transition+mutation/2,transition,mutation,k)<entry
+# Register range and actual shared read-center bounds at both extreme registers.
+for _ in range(30000):
+    j=rng.randrange(6);hq=rng.random();rq=rng.random()
+    # Independent uniform draw; stable probabilities always choose their assigned octave.
+    octave=j%3-2+(rng.random()<rq)
+    pitch=2*j+hq+12*octave
+    assert -24<=pitch<=23
+    n=rng.randrange(8,1000000000);sr=rng.uniform(8000,192000);dur=rng.uniform(10,2000)
+    span=min(n-4,dur*sr/1000*2**(pitch/12))
+    available=n-4-span
+    position=rng.random();nominal=(n-4)*position
+    center=min(available,nominal)
+    radius=min(available,rng.uniform(0,1e4)*sr/1000)
+    start=1+rng.uniform(max(0,center-radius),min(available,center+radius))
+    assert 1<=start<=n-3 and start+span<=n-3+1e-6
+    assert abs(start-1-center)<=radius+1e-6
+    if nominal<=available:assert center==nominal
+# Base field and octave displacement table.
+lo=[2*i+12*(i%3-2) for i in range(6)]
+hi=[n+12 for n in lo]
+assert lo==[-24,-10,4,-18,-4,10] and hi==[-12,2,16,-6,8,22]
+print('48 interleaved phases and normalization / 30,000 interrupted transition and mutation models / 30,000 dedicated-line register/read bounds passed.')
