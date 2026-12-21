@@ -1,0 +1,10 @@
+*.o
+*.so
+*.dylib
+*.pd_linux
+*.pd_darwin
+*.dll
+.DS_Store
+.env
+.env.*
+build/
