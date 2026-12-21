@@ -1,3 +1,206 @@
-# WebSocket client
+# wsjson 0.1.0
 
-WebSocket JSON client for Pure Data. Source import pending.
+A native Pure Data (Pd Vanilla) C external for bidirectional WebSocket
+communication and field-based JSON routing. Designed with netChimes in mind,
+but not tied to a particular server or JSON key.
+
+## Compile and install
+
+This is a **source** release. Compile it for the same architecture and Pd float
+ABI as your installed Pd. No audio I/O or DSP is required.
+
+### macOS
+
+Install Apple's command-line tools if needed (`xcode-select --install`).
+With Homebrew installed:
+
+```sh
+brew install pkgconf libwebsockets jansson
+cd wsjson
+make PD_INCLUDE="/Applications/Pd.app/Contents/Resources/src"
+make PD_INCLUDE="/Applications/Pd.app/Contents/Resources/src" install
+```
+
+If Pd is in another location or its application does not include `m_pd.h`,
+substitute the directory containing that header from your Pd installation or
+matching Pd source tree. For example, `make PD_INCLUDE="$HOME/pure-data/src"`.
+Do not point PD_INCLUDE at the header file itself. If you already built
+icecast~, reuse the same PD_INCLUDE. Use `make clean` before rebuilding for
+another architecture or after changing compiler flags. Make sure your Homebrew
+dependencies and Pd run on the same architecture (arm64 or x86_64).
+
+By default installation places `wsjson.pd_darwin`, the help patch and this
+README in `~/Documents/Pd/externals/wsjson/`. In Pd, add that exact directory
+via Preferences > Path if necessary, restart Pd and create `[wsjson data:7]`.
+Right-click the object and choose Help. The dependencies remain linked
+dynamically to Homebrew; leave them installed.
+
+### Linux (Debian / Ubuntu)
+
+```sh
+sudo apt install build-essential puredata puredata-dev pkg-config libwebsockets-dev libjansson-dev
+cd wsjson
+make
+make install
+```
+
+Default header directory is `/usr/include/pd`. Override with PD_INCLUDE if
+needed. To choose an install directory, use
+`make install INSTALL_DIR="$HOME/.local/lib/pd/extra/wsjson"`.
+Add the resulting directory to Pd's search path if necessary.
+
+The Makefile uses pkg-config to obtain dependency flags; if it cannot find
+jansson or libwebsockets, check the packages and PKG_CONFIG_PATH. No libraries
+or binaries are bundled with the source.
+
+## Quick start: netChimes
+
+Create `[wsjson data:7]`. This accepts messages shaped like:
+
+```json
+{"data":[1,2,3,4,5,6,7]}
+```
+
+Seven data outlets correspond to indexes 0–6 from left to right. An eighth
+outlet (far right) reports connection status and errors.
+
+1. Send the message `server wss://mediatedspaces.net:7777` to its inlet.
+2. Connect a toggle directly to the inlet; switch it ON.
+3. Connect another toggle through a message box `debug $1` to the inlet
+   to see incoming/outgoing text in Pd's console.
+4. Connect the seven data outlets to your patch and the status outlet to
+   `[route connected enabled state error]` or `[print ws-status]`.
+
+The object starts disconnected. In the help patch the netChimes URL is
+configured via loadbang, but CONNECT remains off. Change the URL and selectors
+to match your server's actual protocol.
+
+## Creation arguments / filtering
+
+Arguments determine the number and order of outlets at object creation.
+
+| Object | JSON it matches | Data outlets |
+|---|---|---|
+| `[wsjson temperature humidity]` | `{"temperature":22.4,"humidity":61}` | 2 |
+| `[wsjson data:7]` | `{"data":[1,2,3,4,5,6,7]}` | 7 |
+| `[wsjson data[0] data[3] data[6]]` | same as above | 3 |
+| `[wsjson data:list]` | same as above | 1 list |
+| `[wsjson sensor environment:3 strike]` | `{"sensor":"A","environment":[21,60,110],"strike":1}` | 5 |
+| `[wsjson @root:7]` | `[1,2,3,4,5,6,7]` | 7 |
+
+- `key`: match a top-level JSON key containing a scalar.
+- `key:N`: split an array of **exactly N** values across N consecutive outlets.
+- `key[index]`: select an individual zero-based array index.
+- `key:list`: output one Pd list from an array of any supported length.
+- `@root`: match the JSON document itself rather than a named key; supports
+  the same suffixes. Reserved word, not a literal object key.
+- Missing keys produce no output. If a present field/group has the wrong
+  type or length, that group produces no values and the status outlet reports
+  an error; independent valid groups still emit.
+- Output among matched outlets is right-to-left, retaining the declared left
+  to right outlet order. In particular, `data:7` validates a complete sample
+  before emitting any of its seven values.
+- JSON numbers become Pd floats; exact integers too large for Pd's float
+  precision become decimal symbols (for example 13-digit timestamps).
+  Strings become symbols, booleans become 0/1, null becomes the symbol
+  `null`. Flat arrays can become Pd lists. Nested objects and arrays
+  within flat lists are not supported. A split/indexed array element may
+  itself be a flat list.
+- This is top-level filtering, not JSONPath or a recursive object traversal.
+- Limits: 64 data outlets, 64 elements per output list, 2,048 bytes per
+  string, 64 KiB per complete WebSocket message. Binary messages and invalid
+  JSON are rejected. Fragmented text messages are reassembled.
+
+## Messages
+
+| Message | Action |
+|---|---|
+| `server wss://host:port/path` | Set endpoint; if enabled, switch to the new endpoint |
+| `1` | Enable connection to configured server |
+| `0` | Disconnect, cancel retries, discard pending sends |
+| `connect` | Same as 1 |
+| `connect ws://host:port/path` | Set endpoint and enable |
+| `disconnect` | Same as 0 |
+| `reconnect 1` | Enable auto-retry (default) |
+| `reconnect 0` | Disable auto-retry |
+| `reconnectrate 10` | Set retry interval in seconds; default 10, range 0.1–3600 |
+| `retry 10` | Alias for reconnectrate |
+| `debug 1` / `debug 0` | Print inbound/outbound text / stop new debug prints (default off) |
+| `cafile /path/to/ca.pem` | Trust a custom CA file, configured while connection is off |
+| `cafile` | Return to default TLS trust configuration, while off |
+| `status` | Report connection, configuration, counters and fields |
+
+Standard schemes are `ws://` (plain) and `wss://` (TLS).
+`was://` is accepted as a convenience alias for `wss://`.
+TLS verifies the certificate chain and hostname; no insecure bypass is exposed.
+An untrusted/self-signed certificate needs an appropriate trusted CA file.
+WebSocket redirects are not followed. Server passwords, cookies, custom
+headers and subprotocol negotiation are not part of this version.
+
+Reconnect attempts occur after failure or loss of the socket while the toggle
+is enabled and auto-retry is on. The delay is measured from failure, not from
+the start of a connection attempt. Heartbeats help detect silent dead sockets.
+If the entire Pd process or host goes down, use a separate process supervisor
+to relaunch the patch; the external cannot restart itself.
+
+## Sending to the server
+
+Pd message boxes use **spaces**, not unescaped commas.
+
+| Pd message | WebSocket text payload |
+|---|---|
+| `send 1 2 3 4 5` | `[1,2,3,4,5]` |
+| `sendarray data 1 2 3` | `{"data":[1,2,3]}` |
+| `sendvalue temperature 22.4` | `{"temperature":22.4}` |
+| `sendvalue sensor chime-A` | `{"sensor":"chime-A"}` |
+| `sendtext hello world` | `hello world` |
+
+Pd floats become JSON numbers (decimal rounding follows Pd's float precision);
+Pd symbols become JSON strings. `sendtext` joins its atoms with one space
+and sends literal text, bypassing JSON encoding. To include literal Pd
+separator characters, escape them in the message box.
+
+Sends are accepted only while connected. Pending sends are discarded on
+disconnect or endpoint change, so stale sensor/control messages are not
+replayed after a reconnect. The status counter `sent` counts accepted
+WebSocket writes, not server acknowledgments. The server must understand the
+message formats you choose; the external does not impose an application
+protocol.
+
+## Status and debug
+
+The rightmost outlet emits:
+
+- `enabled 0/1`: whether the connection is requested.
+- `state idle/connecting/connected/reconnecting/disconnecting/error`: current phase.
+- `connected 0/1`: actual connectivity (separate from intended enable).
+- `error <category> [selector]`: diagnostic.
+- On `status`: received, matched, ignored, malformed, dropped, queued,
+  sent, send_dropped, send_queued, reconnect, reconnectrate, debug,
+  outlets and fields.
+
+Debug prints text before field outputs even when JSON is malformed, unmatched
+or has invalid groups. Long messages are split into console-sized chunks.
+Binary and over-limit text do not get full debug dumps. Debug is not a packet
+capture; the bounded queues may drop events under load. Turn debug off for
+unattended deployment if possible.
+
+Network I/O is performed by a worker, not Pd's scheduler/DSP thread. Bounded
+queues hold up to 128 incoming events and 64 outgoing messages. The main
+thread emits at most 16 queued events every 10 ms. Check the dropped counters
+if processing a high-rate stream.
+
+## Tests
+
+`make test` compiles and runs the parser and selector tests.
+See TESTING.md for loopback tests and the verified platform.
+
+## Source layout
+
+- wsjson.c: Pd class, messages, outlets, JSON encoding.
+- ws_client.c / ws_client.h: WebSocket/TLS client, worker, queue, reconnect.
+- json_decode.c: URL and selector parsing, JSON decoding.
+- wsjson-help.pd: interactive help and test patch.
+- tests/: C unit tests and a Python loopback WebSocket server.
+
+Dependencies: libwebsockets and Jansson. Written to be built against Pd Vanilla.
