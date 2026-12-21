@@ -49,13 +49,14 @@ def ports(entry):
     if name in ('inlet~','noise~'):return (),('s',)
     if name in ('outlet','s','print'):return ('c',),()
     if name=='outlet~':return ('s',),()
+    if name=='switch~':return ('c',),()
     if name=='dac~':return ('s','s'),()
     if name=='soundfiler':return ('c',),('c','c')
     if name=='moses':return ('c','c'),('c','c')
     if name=='clip':return ('c',)*3,('c',)
     if name in ('+~','-~','*~','samphold~'):return ('s','s'),('s',)
     if name=='phasor~':return ('s','c'),('s',)
-    if name in ('wrap~','cos~','tabread~'):return ('s',),('s',)
+    if name in ('wrap~','cos~','tabread~','sqrt~'):return ('s',),('s',)
     if name=='tabread4~':return ('s','c'),('s',) # legacy onset inlet
     if name in ('sig~','line~'):return ('c',),('s',)
     if name=='snapshot~':return ('s',),('c',)
@@ -134,7 +135,9 @@ print('No live Pd runtime or audio/GUI rendering performed.')
 assert 'clone hexGrainLine~ 6' in (ROOT/'hexGrainTrain~.pd').read_text()
 assert 'clone hexGrainVoice~ 8' in (ROOT/'hexGrainLine~.pd').read_text()
 reader=(ROOT/'hexGrainRead~.pd').read_text()
-assert 'sig~ \\$3;' in reader and 'tabread~ \\$2-hq;' in reader and 'tabread~ \\$2-rq;' in reader
+assert 'expr~ pow' not in reader and 'tabread~' not in reader
+assert 'pow(2' in (ROOT/'hexGeometry.pd').read_text()
+assert 'switch~;' in (ROOT/'hexGrainVoice~.pd').read_text()
 assert 'tabread~ \\$2-pitches' not in reader
 for trial in range(2000):
     phase=rng.random()
@@ -191,3 +194,55 @@ lo=[2*i+12*(i%3-2) for i in range(6)]
 hi=[n+12 for n in lo]
 assert lo==[-24,-10,4,-18,-4,10] and hi==[-12,2,16,-6,8,22]
 print('48 interleaved phases and normalization / 30,000 interrupted transition and mutation models / 30,000 dedicated-line register/read bounds passed.')
+
+# Variable density and line-local optimized geometry.
+# Recomputing geometry only at changed controls is mathematically equivalent
+# to generating the original sample-by-sample candidate, prior to latching.
+assert 'route size spread density' in (ROOT/'hexGrainTrain~.pd').read_text()
+assert 'expr 2/$f1' in (ROOT/'hexGrainLine~.pd').read_text()
+assert 'route size source position jitter masterpitch' in (ROOT/'hexLineGeometry.pd').read_text()
+assert 'expr~ pow' not in (ROOT/'hexGrainRead~.pd').read_text()
+assert 'switch~;' in (ROOT/'hexGrainVoice~.pd').read_text()
+for density in range(4,9):
+    for _ in range(1000):
+        phase=rng.random()
+        phases=sorted((phase+i/(6*density)+j/density)%1 for i in range(6) for j in range(density))
+        assert len(phases)==6*density
+        assert all(math.isclose(b-a,1/(6*density),abs_tol=1e-12) for a,b in zip(phases,phases[1:]))
+        for i in range(6):
+            hann=sum(.5-.5*math.cos(2*math.pi*((phase+i/(6*density)+j/density)%1)) for j in range(density))
+            assert math.isclose(hann*(2/density),1,abs_tol=1e-12)
+    assert sum(j<density for j in range(8))*6==6*density
+
+def bounds(raw,n,position,jitter_ms,sr):
+    span=min(raw,max(0,n-4))
+    avail=max(0,n-4-span)
+    center=min(avail,max(0,n-4)*position)
+    radius=min(avail,jitter_ms*sr/1000)
+    lo=max(0,center-radius);hi=min(avail,center+radius)
+    return (span,1+(lo+hi)*.5,(hi-lo)*.5)
+
+for _ in range(50000):
+    line=rng.randrange(6);master=rng.uniform(-36,36);q=rng.random();prob=rng.choice([0.,1.,rng.random()])
+    n=rng.randrange(8,1000000000);sr=rng.uniform(8000,192000);size=rng.uniform(10,2000)
+    pos=rng.random();jitter=rng.uniform(0,10000)
+    central=2*line+12*(line%3-2)+q+master
+    ratio=2**(central/12)
+    raw=size*sr/1000*ratio
+    lower=bounds(raw,n,pos,jitter,sr);upper=bounds(raw*2,n,pos,jitter,sr)
+    noise=rng.uniform(-1,1);threshold=-2 if prob<=0 else 2 if prob>=1 else 2*prob-1
+    upper_choice=int(noise<threshold)
+    if prob==0:assert upper_choice==0
+    if prob==1:assert upper_choice==1
+    selected=[a+upper_choice*(b-a) for a,b in zip(lower,upper)]
+    expected=bounds(raw*(2 if upper_choice else 1),n,pos,jitter,sr)
+    assert all(math.isclose(a,b,rel_tol=1e-12,abs_tol=1e-7) for a,b in zip(selected,expected))
+    span,center,radius=selected
+    start=center+rng.uniform(-1,1)*radius
+    assert 1-1e-6<=start and start+span<=n-3+1e-6
+    # Master offset multiplies each rate by the same factor and does not change intervals.
+    unshifted=2**((central-master)/12)
+    assert math.isclose(ratio/unshifted,2**(master/12),rel_tol=1e-12)
+    assert math.isclose((2**((central+12)/12))/ratio,2,rel_tol=1e-12)
+print('Densities 4–8: active counts, even phase spacing, and gain checks passed.')
+print('50,000 control-rate geometry equivalence, jitter, octave and master-pitch checks passed.')

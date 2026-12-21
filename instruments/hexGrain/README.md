@@ -1,12 +1,12 @@
-# hexGrain 0.2.0 — six dedicated granular pitch streams
+# hexGrain 0.3.0 — optimized six-line granular instrument
 
-This is a new, separate version of the tested 0.1.0 eight-grain instrument,
-with both harmonic and registral hexagrams visible. It is Pure Data Vanilla
+This is a separate CPU-optimized revision of 0.2.0. It retains the
+six dedicated line engines and both harmonic and registral hexagrams. It is Pure Data Vanilla
 only; no compilation, graphics libraries, or externals.
 
 ## Run it
 
-1. Extract the entire folder to a new location. Do not merge files with v0.1.0.
+1. Extract the entire folder to a new location. Do not merge files with v0.1.0 or v0.2.0.
 2. Open `hexGrain-ui~-help.pd` and enable DSP in Pd.
 3. The help patch loads the original demo automatically by absolute path.
    Look for `hexGrain-loaded: source 132300 44100` in the Pd console.
@@ -15,7 +15,8 @@ only; no compilation, graphics libraries, or externals.
    fields. Interrupt a transition with a new casting and watch the row
    indicators continue from the current values.
 5. Use the shared playback position slider, jitter, grain size and stereo
-   spread controls. The help patch routes stereo to DAC with 0.5 gain.
+   spread controls. Set Density to 4–8 grains per line. Set Master pitch
+   to a fractional semitone offset (-36 to +36). The help patch routes stereo to DAC with 0.5 gain.
 
 Use [hexGrain-ui~] in your own compositions. Keep all abstractions together
 or add the new folder to your Pd search path. The UI has one control inlet
@@ -24,25 +25,57 @@ graph-on-parent panel. Its waveform is the single actual source table.
 
 ## Six sustained granulators
 
-There are six complete eight-grain instruments, one for each line of the
+There are six complete variable-density (four to eight grains) instruments, one for each line of the
 harmonic hexagram. This is not an eight-voice engine that hockets randomly
 among six pitches. Each line engine has its own central pitch and register
 field. Every grain in a line's train belongs to that line.
 
 The six engines share one mono source file, one position control, grain
-duration, jitter range, and stereo spread amount. Every individual grain
+duration, jitter range, stereo spread amount, density, and master pitch. Every individual grain
 has its own independent jitter realization, octave choice, and random stereo
 position, latched at its onset. Pitch and octave remain constant within the
 grain; future grains adopt the current field.
 
-Each train contains eight evenly staggered Hann-windowed grains. The master
-phasor runs at 1000 / grain_size_ms Hz. For line i (0..5) and voice j
-(0..7), the phase is wrap(master + i/48 + j/8), so all 48 grain onsets are
-interleaved, while each line has eight overlapping grains at its assigned
-pitch. Stereo gain is equal-power, with independent random position within
-[-spread,+spread]. Each line's output is normalized by 1/4, and the sum of
-six lines by 1/6, preventing clipping from fully correlated input. (The
-result may be quieter than the original single train, depending on source.)
+Each train contains D evenly staggered Hann-windowed grains (D=4..8).
+The master phasor runs at 1000 / grain_size_ms Hz. For line i (0..5)
+and voice j (0..D-1), phase = wrap(master + i/(6D) + j/D). All 6D grain
+onsets are evenly interleaved. At D=4, 24 voices run; at D=8, 48 run.
+The other allocated voices have their entire DSP graph disabled using
+switch~, rather than simply multiplying their output by zero. The
+instrument briefly fades down (20 ms), switches density after 25 ms,
+then fades back up (20 ms) so the phase-offset reconfiguration does
+not produce a hard discontinuity.
+
+Stereo gain remains equal-power, with independent uniformly random
+positions within [-spread,+spread]. Each line is normalized by 2/D,
+the sum of the six lines by 1/6. This keeps nominal overlap gain
+unchanged for every density. Native Pd sqrt~ replaces the former
+two per-sample panning expressions, preserving the same gain law.
+
+## CPU optimization
+
+In v0.2.0 every grain continuously recalculated pitch exponentiation
+and the legal jitter/read range at the audio sample rate. Now a
+single event-driven controller for each complete line recalculates
+those quantities only when the harmonic fraction or shared control
+value changes. It computes the lower register's raw read span once;
+the upper raw span is twice that span. Both registers have centrally
+computed, clipped sample bounds and random-jitter center/radius.
+Register probabilities become simple thresholds once per line update.
+
+The individual audio-rate grain readers only choose an octave and
+combine the shared geometry constants with uniform random noise.
+They latch their selected read span and position at a falling phase
+edge, retaining the baseline Hann window and legacy-compatible
+sample-read onset handling. No voice performs audio-rate exponentiation
+or recalculates its legal jitter bounds.
+
+The 5 ms harmonic field update rate remains the same, but at steady
+pitch the geometry is not recomputed. At 44.1 kHz and density 8 the
+former 48 pow evaluations per sample (~2.12 million per second) are
+replaced by at most about 1,200 line-level pow evaluations per second
+during a changing harmonic trajectory (plus shared parameter edits).
+These are operation-count estimates, not measured CPU benchmarks.
 
 The playhead now describes a shared actual location within the sample, not
 a ratio of each voice's differently sized legal start interval. Each reader
@@ -123,10 +156,13 @@ castings, the probability itself morphs from the current value to the
 entry value. Its display reads percent chance of the upper octave.
 
 Thus the total transposition of a grain is
-    2*i + q + 12*(i mod 3 - 2 + upper_choice)
+    masterpitch + 2*i + q + 12*(i mod 3 - 2 + upper_choice)
 The central pitches remain six distinct pitch classes even while their
 octave populations redistribute. A stable all-solid initial field
-spans nearly three octaves. Both fields initially have six solid lines.
+spans nearly three octaves. Both fields initially have six solid lines. Master pitch defaults to 0
+semitones and adds the same transposition to every line and register.
+Its changes are adopted at the next grain onset. The hexagram numbers
+continue to describe their relative central pitches.
 
 The two fields update every 5 ms; each graphical indicator updates at
 about 30 fps, also with DSP off.
@@ -141,6 +177,10 @@ Shared controls:
     position 0.5
     jitter 100
     spread 1
+    density 4
+    density 8
+    masterpitch -12
+    masterpitch 0
 
 Harmonic controls:
 
@@ -180,23 +220,29 @@ buffer outside the UI.
 
 - hexGrain-ui~: visible two-field GOP panel and shared loading/control.
 - hexGrainTrain~: master clock and six complete line engines.
-- hexGrainLine~: one train of eight phase-offset voices.
+- hexGrainLine~: one train of up to eight active phase-offset voices.
+- hexDensity: fades and broadcasts density.
+- hexLineGeometry / hexGeometry / hexBounds: once-per-line control-rate
+  geometry and jitter-limit calculation.
 - hexGrainVoice~: jittered grain reader with independent stereo position.
-- hexGrainRead~: dedicated pitch, probabilistic octave and latched read span.
+- hexGrainRead~: inexpensive octave selection, independent jitter and
+  latched read span.
 - hexMorphField: generic interruptible transition + mutation engine.
 - hexDecode / hexDigit / hexState: four-state decoder.
 - hexEndpoints / hexMorphValue: endpoint mapping and segment interpolation.
 - hexLine / regHexLine: harmonic and registral GOP rows.
-- grainStart~: common position and bounded independent jitter.
 - grainFile-loader: unchanged from the working 0.1.0 loader, retaining
   absolute demo path tracing, resizable buffer and mute-on-load behavior.
 
 ## Validation
 
 Run `python3 check_patches.py` from the folder. Static patch graph checks,
-all 4096 packed castings, 48-voice phase interleaving, 30,000 interrupted
-transition/mutation simulations and 30,000 register and pitched read-index
-checks were run. The script checks a mathematical model and the serialized
+all 4096 packed castings, density 4–8 phase interleaving, 30,000 interrupted
+transition/mutation simulations, pitched read-index checks and 50,000
+control-rate geometry equivalence/master transposition checks were run. The script checks a mathematical model and the serialized
 Pd patch topology; it is not a substitute for auditioning or rendering the
 actual patch. Pd is not installed in the build environment so please
-test it on your Mac and report any error console messages or DSP overload.
+test it on your Mac. For CPU comparison, first load the same sound file
+and use density 8, master pitch 0, and the same grain controls as v0.2.0;
+then reduce density to 4 and compare Pd’s CPU load. Report any console
+errors or DSP overload.
