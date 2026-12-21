@@ -2,8 +2,8 @@
 #X text 24 15 wsjson - Bidirectional WebSocket / JSON interface (v0.1.0);
 #X text 24 45 Set a server and flip CONNECT on. No connection is attempted at patch load.;
 #X obj 24 80 loadbang;
-#X msg 24 110 server wss://mediatedspaces.net:7777;
-#X msg 24 140 server ws://127.0.0.1:8765;
+#X msg 24 110 server ws://127.0.0.1:8765;
+#X msg 24 140 server wss://localhost:8765;
 #X obj 405 110 tgl 20 0 empty empty CONNECT 24 10 0 12 #fcfcfc #000000 #000000 0 1;
 #X obj 405 145 tgl 20 0 empty empty DEBUG 24 10 0 12 #fcfcfc #000000 #000000 0 1;
 #X msg 405 174 debug \$1;
