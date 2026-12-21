@@ -1,8 +1,8 @@
 # wsjson 0.1.0
 
 A native Pure Data (Pd Vanilla) C external for bidirectional WebSocket
-communication and field-based JSON routing. Designed with netChimes in mind,
-but not tied to a particular server or JSON key.
+communication and field-based JSON routing. Not tied to a particular server
+or JSON key.
 
 ## Compile and install
 
@@ -53,7 +53,7 @@ The Makefile uses pkg-config to obtain dependency flags; if it cannot find
 jansson or libwebsockets, check the packages and PKG_CONFIG_PATH. No libraries
 or binaries are bundled with the source.
 
-## Quick start: netChimes
+## Quick start: local WebSocket server
 
 Create `[wsjson data:7]`. This accepts messages shaped like:
 
@@ -64,16 +64,18 @@ Create `[wsjson data:7]`. This accepts messages shaped like:
 Seven data outlets correspond to indexes 0–6 from left to right. An eighth
 outlet (far right) reports connection status and errors.
 
-1. Send the message `server wss://mediatedspaces.net:7777` to its inlet.
+1. Start the included local mock server (see [TESTING.md](TESTING.md)) and send
+   `server ws://127.0.0.1:8765` to the inlet, or supply your own server URL.
 2. Connect a toggle directly to the inlet; switch it ON.
 3. Connect another toggle through a message box `debug $1` to the inlet
    to see incoming/outgoing text in Pd's console.
 4. Connect the seven data outlets to your patch and the status outlet to
    `[route connected enabled state error]` or `[print ws-status]`.
 
-The object starts disconnected. In the help patch the netChimes URL is
-configured via loadbang, but CONNECT remains off. Change the URL and selectors
-to match your server's actual protocol.
+The object starts disconnected. In the help patch the local mock server URL
+is configured via loadbang, but CONNECT remains off. For a remote server,
+set its URL explicitly (use `wss://` for TLS). Change the selectors to match
+your server's actual protocol.
 
 ## Creation arguments / filtering
 
