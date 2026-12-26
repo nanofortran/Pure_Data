@@ -1,4 +1,15 @@
-# Testing wsjson 0.1.0
+# Testing wsjson 0.2.0
+
+## Current release validation
+
+The parser, protocol and mocked Pd adapter tests pass with Jansson 2.14
+and Pd 0.55.2 headers. The adapter tests exercise the real C state logic,
+including acknowledgement gating, resubscription, collection revisions,
+metadata output and saved-vs-live separation. The entire external has not
+yet been built or loaded with libwebsockets for this release in this workspace.
+Run the full build and local socket test on macOS or Linux before deployment.
+
+## Previous 0.1.0 validation
 
 Verified in a Linux x86-64 environment with Pd Vanilla 0.55.2,
 libwebsockets 4.3.5 and Jansson 2.14:
@@ -56,3 +67,23 @@ In Pd, while disconnected, send `cafile /tmp/wsjson-test-cert.pem`,
 then `server wss://localhost:8765` and toggle on.
 Without the cafile override, the self-signed cert should be rejected.
 These disposable keys are for local testing only, not for a public server.
+
+
+## netChimes v2 loopback and live test
+
+From the external source directory after building and installing:
+
+```sh
+python tests/mock_netchimes.py
+```
+
+Open netchimes-help.pd. Click the local server message, `subscribe *`,
+then enable CONNECT. Expect CONNECTED and SUBSCRIBED, a wind list, a
+heartbeat list, and serendipity bang. Click manifest: the right outlet
+lists the sample sensor and collection. Click latest: a saved event
+is emitted as metadata, not a live wind trigger. Click collection buffalo
+and observe its membership. Run with `--cycle` to close the connection
+after three events; confirm automatic re-subscription after each reconnect.
+Run with `--no-subprotocol` to verify a missing negotiated token is rejected.
+For production, use the default server message and replace test IDs with
+real IDs from the manifest. No gateway keys or admin password are needed.

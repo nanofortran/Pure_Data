@@ -1,0 +1,16 @@
+#N canvas 230 170 620 250 12;
+#X obj 24 25 inlet;
+#X obj 24 100 wsjson @netchimes;
+#X obj 24 180 outlet;
+#X obj 160 180 outlet;
+#X obj 300 180 outlet;
+#X obj 440 180 outlet;
+#X text 21 211 wind;
+#X text 153 211 heartbeat;
+#X text 294 211 serendipity;
+#X text 434 211 status / metadata;
+#X connect 0 0 1 0;
+#X connect 1 0 2 0;
+#X connect 1 1 3 0;
+#X connect 1 2 4 0;
+#X connect 1 3 5 0;

@@ -65,6 +65,50 @@ int wsj_parse_url(const char *url, wsj_url *out)
     return 1;
 }
 
+/* One RFC 6455 token, or empty to disable negotiation. */
+int wsj_valid_protocol(const char *token)
+{
+    if (!token || strlen(token)>WSJ_MAX_PROTOCOL) return 0;
+    for (const unsigned char *p=(const unsigned char *)token; *p; ++p)
+        if (*p<=32 || *p>=127 || strchr("()<>@,;:" "\"/[]?={}\\", *p)) return 0;
+    return 1;
+}
+
+/* Explicit @path/... selectors traverse objects and arrays, with JSON
+   Pointer escaping. Existing top-level selectors keep their semantics. */
+static const json_t *path_value(const json_t *root, const char *path)
+{
+    const json_t *v=root;
+    while (*path=='/') {
+        char key[WSJ_MAX_KEY+1]; size_t n=0;
+        ++path;
+        while (*path && *path!='/') {
+            char ch=*path++;
+            if (ch=='~') {
+                if (*path=='0') ch='~';
+                else if (*path=='1') ch='/';
+                else return NULL;
+                ++path;
+            }
+            if (n>=WSJ_MAX_KEY) return NULL;
+            key[n++]=ch;
+        }
+        key[n]=0;
+        if (json_is_object(v)) v=json_object_get(v,key);
+        else if (json_is_array(v)) {
+            if (!n || (n>1 && key[0]=='0')) return NULL;
+            size_t index=0;
+            for (size_t i=0;i<n;i++) {
+                if (key[i]<'0'||key[i]>'9'||index>WSJ_MAX_MESSAGE) return NULL;
+                index=index*10+(size_t)(key[i]-'0');
+            }
+            v=json_array_get(v,index);
+        } else return NULL;
+        if (!v) return NULL;
+    }
+    return v;
+}
+
 /* Digits only (not signs, floats or whitespace); bound before multiply. */
 static int number(const char *begin, const char *end, unsigned *out)
 {
@@ -158,6 +202,7 @@ wsj_event *wsj_decode(const char *text, size_t length, const wsj_schema *schema,
     wsj_event *ev = calloc(1, sizeof(*ev));
     if (!ev) return NULL;
     ev->error_selector = -1;
+    ev->wire_len=length;
     if (debug && text && length <= WSJ_MAX_MESSAGE) {
         ev->raw = malloc(length + 1);
         if (!ev->raw) { wsj_event_free(ev); return NULL; }
@@ -175,9 +220,11 @@ wsj_event *wsj_decode(const char *text, size_t length, const wsj_schema *schema,
        unmodified before parsing if debugging was enabled on receipt. */
     ev->root = json_loadb(text, length, JSON_REJECT_DUPLICATES | JSON_DECODE_ANY, &error);
     if (!ev->root) { fail(ev, "invalid_json", -1); return ev; }
+    if (schema->document) { ev->matched=1; return ev; }
     for (unsigned k = 0; k < schema->count; ++k) {
         const wsj_selector *sel = &schema->selectors[k];
         const json_t *v = !strcmp(sel->key, "@root") ? ev->root :
+                          !strncmp(sel->key,"@path/",6) ? path_value(ev->root,sel->key+5) :
                           json_object_get(ev->root, sel->key);
         if (!v) continue; /* absent keys are deliberately silent */
         const char *group_error = NULL;

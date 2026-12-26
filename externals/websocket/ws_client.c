@@ -11,7 +11,7 @@
 #define WSJ_POLL_US 10000
 
 typedef struct {
-    char url[WSJ_MAX_URL], cafile[WSJ_MAX_URL];
+    char url[WSJ_MAX_URL], cafile[WSJ_MAX_URL], protocol[WSJ_MAX_PROTOCOL+1];
 } wsj_config;
 
 typedef struct {
@@ -29,6 +29,7 @@ struct wsj_client {
     wsj_schema schema;
     wsj_event *queue[WSJ_QUEUE];
     unsigned read, count;
+    size_t queued_bytes;
     outgoing send_queue[WSJ_SEND_QUEUE];
     unsigned send_read, send_count;
 };
@@ -44,7 +45,7 @@ typedef struct {
     uint64_t deadline, connected_at;
     int connected, done, discard, binary;
     size_t used;
-    char message[WSJ_MAX_MESSAGE];
+    char *message;
     const char *failure;
     char detail[256];
 } session;
@@ -77,6 +78,7 @@ static void clear_queue(wsj_client *c)
         c->queue[k] = NULL;
     }
     c->read = c->count = 0;
+    c->queued_bytes=0;
 }
 
 /* No outgoing command survives a disconnected or replaced session. */
@@ -134,11 +136,12 @@ static void enqueue(session *s, wsj_event *ev, int text_message)
             if (ev->error) ++c->status.malformed;
             if (!ev->matched && !ev->error) ++c->status.ignored;
             if (ev->raw || ev->error || ev->matched) {
-                if (c->count == WSJ_QUEUE) {
+                if (c->count == WSJ_QUEUE || ev->wire_len > WSJ_QUEUE_BYTES - c->queued_bytes) {
                     ++c->status.dropped;
                 } else {
                     unsigned k = (c->read + c->count) % WSJ_QUEUE;
                     c->queue[k] = ev;
+                    c->queued_bytes += ev->wire_len;
                     ++c->count;
                     ev = NULL;
                 }
@@ -200,7 +203,7 @@ static void record_sent(session *s, char *raw, size_t length)
         ev = calloc(1, sizeof(*ev));
         if (ev) {
             ev->raw = raw;
-            ev->raw_len = length;
+            ev->raw_len = length; ev->wire_len=length;
             ev->outbound = 1;
         } else free(raw);
     }
@@ -208,10 +211,11 @@ static void record_sent(session *s, char *raw, size_t length)
     pthread_mutex_lock(&c->lock);
     ++c->status.sent;
     if (ev && pending(c, s->gen)) {
-        if (c->count == WSJ_QUEUE) ++c->status.dropped;
+        if (c->count == WSJ_QUEUE || ev->wire_len > WSJ_QUEUE_BYTES-c->queued_bytes) ++c->status.dropped;
         else {
             unsigned k = (c->read + c->count) % WSJ_QUEUE;
             c->queue[k] = ev;
+            c->queued_bytes += ev->wire_len;
             ++c->count;
             ev = NULL;
         }
@@ -277,19 +281,35 @@ static int callback(struct lws *wsi, enum lws_callback_reasons reason,
     session *s = lws_context_user(lws_get_context(wsi));
     if (!s) return 0;
     switch (reason) {
+    case LWS_CALLBACK_CLIENT_FILTER_PRE_ESTABLISH:
+        if (s->cfg.protocol[0]) {
+            char selected[WSJ_MAX_PROTOCOL+1]={0};
+            int n=lws_hdr_copy(wsi,selected,sizeof(selected),WSI_TOKEN_PROTOCOL);
+            if (n<=0 || strcmp(selected,s->cfg.protocol)) {
+                fail_session(s,"subprotocol_mismatch",NULL,0);
+                return -1;
+            }
+        }
+        break;
     case LWS_CALLBACK_CLIENT_ESTABLISHED:
         if (!pending(s->client, s->gen)) return -1;
         s->wsi = wsi;
         s->connected = 1;
         s->connected_at = millis();
-        update(s->client, s->gen, WSJ_CONNECTED, NULL, NULL, 0);
+        pthread_mutex_lock(&s->client->lock);
+        if (pending(s->client,s->gen)) {
+            clear_queue(s->client);
+            ++s->client->status.connection_serial;
+            s->client->status.phase=WSJ_CONNECTED;
+        }
+        pthread_mutex_unlock(&s->client->lock);
         break;
     case LWS_CALLBACK_CLIENT_RECEIVE:
         if (!pending(s->client, s->gen)) return -1;
         /* No compression extensions are requested. Accumulate all fragments
            and chunks up to a fixed message size before parsing. */
         if (lws_frame_is_binary(wsi)) s->binary = 1;
-        if (len > sizeof(s->message) - s->used) s->discard = 1;
+        if (len > WSJ_MAX_MESSAGE - s->used) s->discard = 1;
         if (!s->discard && !s->binary && len) {
             memcpy(s->message + s->used, in, len);
             s->used += len;
@@ -373,9 +393,9 @@ static void run_session(session *s)
     cc.host = s->url.authority;
     cc.port = s->url.port;
     cc.path = s->url.path;
-    /* Bind the local callback without advertising a remote subprotocol. */
+    /* The local callback protocol is independent of the requested token. */
     cc.local_protocol_name = "wsjson";
-    cc.protocol = NULL;
+    cc.protocol = s->cfg.protocol[0] ? s->cfg.protocol : NULL;
     cc.ssl_connection = LCCSCF_HTTP_NO_FOLLOW_REDIRECT |
                         (s->url.tls ? LCCSCF_USE_SSL : 0);
     cc.retry_and_idle_policy = &idle_policy;
@@ -413,7 +433,11 @@ static void *worker(void *arg)
         }
         s.client = c;
         update(c, s.gen, WSJ_CONNECTING, NULL, NULL, 0);
-        run_session(&s);
+        s.message=malloc(WSJ_MAX_MESSAGE);
+        if (s.message) {
+            run_session(&s);
+            free(s.message);
+        } else fail_session(&s,"out_of_memory",NULL,0);
         if (!pending(c, s.gen)) continue;
         int stop = !atomic_load(&c->reconnect) ||
                    (s.failure && (!strcmp(s.failure, "invalid_url") ||
@@ -421,6 +445,7 @@ static void *worker(void *arg)
         pthread_mutex_lock(&c->lock);
         if (pending(c, s.gen)) {
             clear_sends(c, 1);
+            if (c->schema.document) clear_queue(c);
             c->status.phase = stop ? WSJ_ERROR : WSJ_RECONNECTING;
             set_error_locked(c, s.failure ? s.failure : "connection_closed", s.detail);
             if (stop) atomic_store(&c->wanted, 0);
@@ -555,7 +580,7 @@ void wsj_debug(wsj_client *c, int enabled)
 
 int wsj_send(wsj_client *c, const char *text, size_t length)
 {
-    if (!text || length > WSJ_MAX_MESSAGE) return 0;
+    if (!text || length > WSJ_MAX_SEND) return 0;
     unsigned char *buffer = malloc(LWS_PRE + length + 1);
     if (!buffer) return -3;
     memcpy(buffer + LWS_PRE, text, length);
@@ -593,6 +618,12 @@ static int set_text(wsj_client *c, char *target, size_t capacity, const char *va
     return 1;
 }
 
+int wsj_set_protocol(wsj_client *c, const char *token)
+{
+    if (!wsj_valid_protocol(token)) return 0;
+    return set_text(c,c->cfg.protocol,sizeof(c->cfg.protocol),token);
+}
+
 int wsj_set_cafile(wsj_client *c, const char *path)
 {
     return set_text(c, c->cfg.cafile, sizeof(c->cfg.cafile), path);
@@ -617,6 +648,7 @@ wsj_event *wsj_pop(wsj_client *c)
     pthread_mutex_lock(&c->lock);
     if (c->count) {
         value = c->queue[c->read];
+        c->queued_bytes-=value->wire_len;
         c->queue[c->read] = NULL;
         c->read = (c->read + 1) % WSJ_QUEUE;
         --c->count;

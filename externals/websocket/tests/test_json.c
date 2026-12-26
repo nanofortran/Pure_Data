@@ -71,6 +71,26 @@ int main(void)
     assert(ev->matched == 3 && json_is_true(ev->values[0]) && json_is_string(ev->values[1]) &&
            json_is_null(ev->values[2]));
     wsj_event_free(ev);
+    assert(wsj_valid_protocol("netchimes.v2"));
+    assert(wsj_valid_protocol(""));
+    assert(!wsj_valid_protocol("a,b"));
+    assert(!wsj_valid_protocol("a b"));
+    assert(!wsj_valid_protocol("a\r\n"));
+    wsj_schema nested={0};
+    assert(wsj_add_selector(&nested,"@path/sensors/0/id"));
+    assert(wsj_add_selector(&nested,"@path/a~1b/0:list"));
+    ev=decode("{\"sensors\":[{\"id\":\"nrf52840:0123456789abcdef\"}],\"a/b\":[[1,2]]}",&nested,0);
+    assert(!ev->error&&ev->matched==2);
+    assert(!strcmp(json_string_value(ev->values[0]),"nrf52840:0123456789abcdef"));
+    assert(json_array_size(ev->values[1])==2);
+    wsj_event_free(ev);
+    char large[100000];
+    memset(large,' ',sizeof(large));
+    large[0]='{';large[1]='}';
+    wsj_schema document={.outlets=1,.document=1};
+    ev=wsj_decode(large,sizeof(large),&document,0);
+    assert(ev&&ev->matched==1&&ev->wire_len==sizeof(large)&&json_is_object(ev->root));
+    wsj_event_free(ev);
     puts("JSON selector grammar, field mapping, debug capture and URL parsing passed.");
     return 0;
 }

@@ -1,4 +1,4 @@
-# wsjson 0.1.0
+# wsjson 0.2.0
 
 A native Pure Data (Pd Vanilla) C external for bidirectional WebSocket
 communication and field-based JSON routing. Not tied to a particular server
@@ -16,12 +16,13 @@ With Homebrew installed:
 
 ```sh
 brew install pkgconf libwebsockets jansson
-cd wsjson
+cd Pure_Data/externals/websocket
 make PD_INCLUDE="/Applications/Pd.app/Contents/Resources/src"
 make PD_INCLUDE="/Applications/Pd.app/Contents/Resources/src" install
 ```
 
-If Pd is in another location or its application does not include `m_pd.h`,
+Keep the repository directory layout intact (the installer also copies
+`../../abstractions/netchimes/`). If Pd is in another location or its application does not include `m_pd.h`,
 substitute the directory containing that header from your Pd installation or
 matching Pd source tree. For example, `make PD_INCLUDE="$HOME/pure-data/src"`.
 Do not point PD_INCLUDE at the header file itself. If you already built
@@ -29,7 +30,7 @@ icecast~, reuse the same PD_INCLUDE. Use `make clean` before rebuilding for
 another architecture or after changing compiler flags. Make sure your Homebrew
 dependencies and Pd run on the same architecture (arm64 or x86_64).
 
-By default installation places `wsjson.pd_darwin`, the help patch and this
+By default installation places `wsjson.pd_darwin`, both help patches, the `netchimes.pd` abstraction and this
 README in `~/Documents/Pd/externals/wsjson/`. In Pd, add that exact directory
 via Preferences > Path if necessary, restart Pd and create `[wsjson data:7]`.
 Right-click the object and choose Help. The dependencies remain linked
@@ -39,7 +40,7 @@ dynamically to Homebrew; leave them installed.
 
 ```sh
 sudo apt install build-essential puredata puredata-dev pkg-config libwebsockets-dev libjansson-dev
-cd wsjson
+cd Pure_Data/externals/websocket
 make
 make install
 ```
@@ -108,9 +109,15 @@ Arguments determine the number and order of outlets at object creation.
   `null`. Flat arrays can become Pd lists. Nested objects and arrays
   within flat lists are not supported. A split/indexed array element may
   itself be a flat list.
-- This is top-level filtering, not JSONPath or a recursive object traversal.
+- Explicit `@path/...` selectors traverse nested object keys and array indexes:
+  `[wsjson @path/sensors/0/id @path/collections/0/members:list]`.
+  Escape a literal slash with `~1` and tilde with `~0`; numeric segments
+  are indices when the current value is an array. The existing suffixes
+  `:N`, `:list` and `[index]` still apply to the selected value.
+  Selected values must be scalar or supported flat arrays, not arbitrary
+  nested documents. The reserved `@path/` prefix is new.
 - Limits: 64 data outlets, 64 elements per output list, 2,048 bytes per
-  string, 64 KiB per complete WebSocket message. Binary messages and invalid
+  string, 512 KiB per complete received WebSocket message and 64 KiB per outgoing text message. Binary messages and invalid
   JSON are rejected. Fragmented text messages are reassembled.
 
 ## Messages
@@ -128,6 +135,8 @@ Arguments determine the number and order of outlets at object creation.
 | `reconnectrate 10` | Set retry interval in seconds; default 10, range 0.1–3600 |
 | `retry 10` | Alias for reconnectrate |
 | `debug 1` / `debug 0` | Print inbound/outbound text / stop new debug prints (default off) |
+| `subprotocol netchimes.v2` | Require one negotiated subprotocol; set while disconnected |
+| `subprotocol` | Clear required subprotocol (default) |
 | `cafile /path/to/ca.pem` | Trust a custom CA file, configured while connection is off |
 | `cafile` | Return to default TLS trust configuration, while off |
 | `status` | Report connection, configuration, counters and fields |
@@ -137,7 +146,8 @@ Standard schemes are `ws://` (plain) and `wss://` (TLS).
 TLS verifies the certificate chain and hostname; no insecure bypass is exposed.
 An untrusted/self-signed certificate needs an appropriate trusted CA file.
 WebSocket redirects are not followed. Server passwords, cookies, custom
-headers and subprotocol negotiation are not part of this version.
+headers are not supported. A configured subprotocol must be negotiated
+exactly; a missing or different server-selected token is rejected.
 
 Reconnect attempts occur after failure or loss of the socket while the toggle
 is enabled and auto-retry is on. The delay is measured from failure, not from
@@ -156,6 +166,7 @@ Pd message boxes use **spaces**, not unescaped commas.
 | `sendvalue temperature 22.4` | `{"temperature":22.4}` |
 | `sendvalue sensor chime-A` | `{"sensor":"chime-A"}` |
 | `sendtext hello world` | `hello world` |
+| `sendjson <JSON text>` | Validated literal JSON (including nested objects/arrays) |
 
 Pd floats become JSON numbers (decimal rounding follows Pd's float precision);
 Pd symbols become JSON strings. `sendtext` joins its atoms with one space
@@ -187,8 +198,25 @@ Binary and over-limit text do not get full debug dumps. Debug is not a packet
 capture; the bounded queues may drop events under load. Turn debug off for
 unattended deployment if possible.
 
+## netChimes v2
+
+Use the companion `[netchimes]` Pd abstraction for this protocol. It
+wraps the explicit `[wsjson @netchimes]` native adapter, which shares
+the worker with the generic external, requests discovery, tracks
+subscription acknowledgements and restores selections on reconnect.
+See `../../abstractions/netchimes/README.md` in the repository or
+`netchimes-README.md` after installation. No credentials are required.
+
+Generic `wsjson` can also connect manually with `subprotocol netchimes.v2`
+and `server wss://mediatedspaces.net:7778/`, then use `sendjson` to request
+a manifest and set a subscription. It does not automatically subscribe.
+The adapter routes live events separately from historical observations
+and emits manifest records in bounded scheduler batches rather than
+interning a large raw document as a Pd symbol.
+
 Network I/O is performed by a worker, not Pd's scheduler/DSP thread. Bounded
-queues hold up to 128 incoming events and 64 outgoing messages. The main
+queues hold up to 128 incoming events (4 MiB aggregate wire bytes,
+not a bound on parsed JSON heap overhead) and 64 outgoing messages. The main
 thread emits at most 16 queued events every 10 ms. Check the dropped counters
 if processing a high-rate stream.
 
@@ -200,8 +228,9 @@ See TESTING.md for loopback tests and the verified platform.
 ## Source layout
 
 - wsjson.c: Pd class, messages, outlets, JSON encoding.
-- ws_client.c / ws_client.h: WebSocket/TLS client, worker, queue, reconnect.
-- json_decode.c: URL and selector parsing, JSON decoding.
+- ws_client.c / ws_client.h: WebSocket/TLS client, worker, queue, reconnect and subprotocol.
+- json_decode.c: URL, subprotocol, nested selector parsing and JSON decoding.
+- netchimes_protocol.c / netchimes_pd.c: protocol validation and adapter.
 - wsjson-help.pd: interactive help and test patch.
 - tests/: C unit tests and a Python loopback WebSocket server.
 

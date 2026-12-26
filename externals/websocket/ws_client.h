@@ -8,7 +8,10 @@
 #define WSJ_MAX_LIST 64
 #define WSJ_MAX_KEY 127
 #define WSJ_MAX_STRING 2048
-#define WSJ_MAX_MESSAGE (64u * 1024u)
+#define WSJ_MAX_MESSAGE (512u * 1024u)
+#define WSJ_MAX_SEND (64u * 1024u)
+#define WSJ_QUEUE_BYTES (4u * 1024u * 1024u)
+#define WSJ_MAX_PROTOCOL 127
 #define WSJ_MAX_URL 2048
 #define WSJ_QUEUE 128
 #define WSJ_SEND_QUEUE 64
@@ -28,6 +31,7 @@ typedef struct {
 typedef struct {
     wsj_selector selectors[WSJ_MAX_OUTLETS];
     unsigned count, outlets;
+    int document; /* internal protocol adapter: deliver a parsed root */
 } wsj_schema;
 
 typedef struct {
@@ -38,7 +42,7 @@ typedef struct {
     const char *error; /* static category */
     int error_selector; /* index of declaration, or -1 */
     char *raw;          /* only captured when debug is enabled */
-    size_t raw_len;
+    size_t raw_len, wire_len;
     int outbound;
 } wsj_event;
 
@@ -47,7 +51,7 @@ typedef struct {
     int enabled, reconnect, debug;
     unsigned retry_ms;
     uint64_t received, matched, ignored, malformed, dropped, sent, send_dropped;
-    unsigned queued, send_queued, error_serial;
+    unsigned queued, send_queued, error_serial, connection_serial;
     char error[64], detail[256];
 } wsj_status;
 
@@ -74,6 +78,8 @@ void wsj_reconnect(wsj_client *c, int enabled);
 void wsj_retry_ms(wsj_client *c, unsigned milliseconds);
 void wsj_debug(wsj_client *c, int enabled);
 int wsj_send(wsj_client *c, const char *text, size_t length);
+int wsj_valid_protocol(const char *token);
+int wsj_set_protocol(wsj_client *c, const char *token);
 int wsj_set_cafile(wsj_client *c, const char *path);
 void wsj_get_status(wsj_client *c, wsj_status *out);
 wsj_event *wsj_pop(wsj_client *c);

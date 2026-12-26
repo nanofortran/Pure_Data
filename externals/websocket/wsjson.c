@@ -8,6 +8,8 @@
 #include <float.h>
 
 static t_class *wsjson_class;
+void nc_pd_setup(void);
+void *nc_pd_new(void);
 typedef struct {
     t_object object;
     wsj_client *client;
@@ -16,7 +18,7 @@ typedef struct {
     t_symbol *args[WSJ_MAX_OUTLETS];
     unsigned argc, count;
     int last_phase, last_enabled;
-    unsigned last_error;
+    unsigned last_error, last_connection;
 } t_wsjson;
 
 static void status_float(t_wsjson *x, const char *selector, t_float value)
@@ -85,7 +87,8 @@ static void wsjson_poll(t_wsjson *x, int force)
         x->last_enabled = status.enabled;
         status_float(x, "enabled", status.enabled);
     }
-    if (force || x->last_phase != (int)status.phase) {
+    if (force || x->last_phase != (int)status.phase || x->last_connection != status.connection_serial) {
+        x->last_connection=status.connection_serial;
         x->last_phase = status.phase;
         status_symbol(x, "state", wsj_phase_name(status.phase));
         status_float(x, "connected", status.phase == WSJ_CONNECTED);
@@ -232,6 +235,13 @@ static void wsjson_cafile(t_wsjson *x, t_symbol *path)
     else if (!rc) pd_error(x, "wsjson: invalid CA file path");
 }
 
+static void wsjson_subprotocol(t_wsjson *x, t_symbol *protocol)
+{
+    int rc=wsj_set_protocol(x->client,protocol->s_name);
+    if (rc<0) pd_error(x,"wsjson: turn connection off before changing subprotocol");
+    else if (!rc) pd_error(x,"wsjson: expected a single valid WebSocket subprotocol token");
+}
+
 static void wsjson_status_method(t_wsjson *x)
 {
     wsjson_poll(x, 1);
@@ -314,9 +324,8 @@ static void wsjson_send_named(t_wsjson *x, t_symbol *s, int argc, t_atom *argv)
 
 static void wsjson_sendtext(t_wsjson *x, t_symbol *sel, int argc, t_atom *argv)
 {
-    (void)sel;
     if (argc > 1024) { pd_error(x, "wsjson: too many text arguments"); return; }
-    char *text = malloc(WSJ_MAX_MESSAGE + 1);
+    char *text = malloc(WSJ_MAX_SEND + 1);
     if (!text) { pd_error(x, "wsjson: allocation failure"); return; }
     size_t used = 0;
     for (int i = 0; i < argc; ++i) {
@@ -332,7 +341,7 @@ static void wsjson_sendtext(t_wsjson *x, t_symbol *sel, int argc, t_atom *argv)
             return;
         }
         size_t n = strlen(part);
-        if (n + (i != 0) > WSJ_MAX_MESSAGE - used) {
+        if (n + (i != 0) > WSJ_MAX_SEND - used) {
             free(text);
             pd_error(x, "wsjson: outgoing message too large");
             return;
@@ -342,6 +351,12 @@ static void wsjson_sendtext(t_wsjson *x, t_symbol *sel, int argc, t_atom *argv)
         used += n;
     }
     text[used] = 0;
+    if (sel==gensym("sendjson")) {
+        json_error_t error;
+        json_t *parsed=json_loadb(text,used,JSON_REJECT_DUPLICATES|JSON_DECODE_ANY,&error);
+        if (!parsed) { pd_error(x,"wsjson: sendjson requires valid JSON"); free(text); return; }
+        json_decref(parsed);
+    }
     send_bytes(x, text, used);
     free(text);
 }
@@ -355,6 +370,8 @@ static void wsjson_free(t_wsjson *x)
 static void *wsjson_new(t_symbol *sel, int argc, t_atom *argv)
 {
     (void)sel;
+    if (argc==1 && argv[0].a_type==A_SYMBOL &&
+        atom_getsymbol(argv)==gensym("@netchimes")) return nc_pd_new();
     wsj_schema schema = {0};
     if (argc < 1 || argc > WSJ_MAX_OUTLETS) {
         pd_error(NULL, "wsjson: supply selectors (key, key:N, key[index], key:list)");
@@ -372,7 +389,7 @@ static void *wsjson_new(t_symbol *sel, int argc, t_atom *argv)
     x->argc = (unsigned)argc;
     x->count = schema.outlets;
     x->last_phase = x->last_enabled = -1;
-    x->last_error = 0;
+    x->last_error = x->last_connection = 0;
     x->client = wsj_new(&schema);
     if (!x->client) {
         pd_error(x, "wsjson: could not launch receiver worker");
@@ -389,6 +406,7 @@ static void *wsjson_new(t_symbol *sel, int argc, t_atom *argv)
 
 void wsjson_setup(void)
 {
+    nc_pd_setup();
     wsjson_class = class_new(gensym("wsjson"), (t_newmethod)wsjson_new,
         (t_method)wsjson_free, sizeof(t_wsjson), CLASS_DEFAULT, A_GIMME, 0);
     class_addfloat(wsjson_class, (t_method)wsjson_toggle);
@@ -400,10 +418,12 @@ void wsjson_setup(void)
     class_addmethod(wsjson_class, (t_method)wsjson_retry_method, gensym("retry"), A_FLOAT, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_debug_method, gensym("debug"), A_FLOAT, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_cafile, gensym("cafile"), A_DEFSYM, 0);
+    class_addmethod(wsjson_class, (t_method)wsjson_subprotocol, gensym("subprotocol"), A_DEFSYM, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_status_method, gensym("status"), 0);
     class_addmethod(wsjson_class, (t_method)wsjson_send, gensym("send"), A_GIMME, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_send_named, gensym("sendarray"), A_GIMME, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_send_named, gensym("sendvalue"), A_GIMME, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_sendtext, gensym("sendtext"), A_GIMME, 0);
-    post("wsjson 0.1.0: bidirectional WebSocket / JSON interface");
+    class_addmethod(wsjson_class, (t_method)wsjson_sendtext, gensym("sendjson"), A_GIMME, 0);
+    post("wsjson 0.2.0: bidirectional WebSocket / JSON interface");
 }

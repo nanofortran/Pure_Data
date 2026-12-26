@@ -10,12 +10,13 @@ externals, reusable abstractions and instruments developed for the
 | Project | Version | Description |
 | --- | --- | --- |
 | [icecast~](externals/icecast/) | 0.1.0 | Icecast audio streaming external; see its README for macOS and Linux builds. |
-| [wsjson](externals/websocket/) | 0.1.0 | WebSocket JSON client with filtering and reconnect support; see its README for build and usage notes. |
+| [wsjson](externals/websocket/) | 0.2.0 | WebSocket JSON client with filtering and reconnect support; see its README for build and usage notes. |
 
 ## Pure Data Vanilla abstractions
 
 | Project | Version | Description |
 | --- | --- | --- |
+| [netchimes](abstractions/netchimes/) | 0.1.0 | Public v2 listener with discovery, subscriptions, and separately routed events; requires wsjson 0.2.0. |
 | [castYarrow](abstractions/castYarrow/) | 0.1.0 | Independent I Ching casting abstraction simulating the yarrow-stalk procedure. |
 | [grainVoice](abstractions/grainVoice/) | 0.1.0 | Single grain voice, staggered grain trains, sample loader and graphical control abstraction; baseline for hexGrain. |
 
@@ -36,8 +37,8 @@ named helpers on one global Pd search path.
 ### Getting started
 
 Open the indicated help patch in Pd Vanilla and follow the project's README.
-The abstractions and instruments do not need C compilation or additional
-externals. Enable DSP for the audio instruments and start at a moderate
+The synthesis and casting abstractions and instruments do not need C compilation or additional
+externals. The netchimes abstraction requires the compiled wsjson 0.2.0 external. Enable DSP for the audio instruments and start at a moderate
 monitoring level.
 
 - [castYarrow-help.pd](abstractions/castYarrow/castYarrow-help.pd)

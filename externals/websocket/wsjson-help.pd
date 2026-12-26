@@ -1,5 +1,5 @@
-#N canvas 50 50 1120 760 12;
-#X text 24 15 wsjson - Bidirectional WebSocket / JSON interface (v0.1.0);
+#N canvas 50 50 1120 875 12;
+#X text 24 15 wsjson - Bidirectional WebSocket / JSON interface (v0.2.0);
 #X text 24 45 Set a server and flip CONNECT on. No connection is attempted at patch load.;
 #X obj 24 80 loadbang;
 #X msg 24 110 server ws://127.0.0.1:8765;
@@ -41,6 +41,11 @@
 #X text 24 665 Missing fields are silent. Bad groups report errors without suppressing valid groups.;
 #X text 24 692 Secure wss:// verifies certificates. Default retry is 10 seconds. Toggle off cancels retries.;
 #X text 24 719 No audio DSP is needed. See README.md for installation / limits / send syntax.;
+#X msg 24 754 subprotocol netchimes.v2;
+#X msg 300 754 subprotocol;
+#X text 24 785 Set subprotocol only while disconnected. Empty argument clears it.;
+#X text 24 812 Nested selector example: wsjson @path/sensors/0/id @path/sensors/0/latitude;
+#X text 24 839 For netChimes v2 open netchimes-help.pd (includes discovery and automatic subscriptions).;
 #X connect 2 0 3 0;
 #X connect 3 0 18 0;
 #X connect 4 0 18 0;
@@ -68,3 +73,5 @@
 #X connect 26 1 28 0;
 #X connect 28 0 5 0;
 #X connect 26 2 29 0;
+#X connect 42 0 18 0;
+#X connect 43 0 18 0;

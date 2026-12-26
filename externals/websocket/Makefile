@@ -19,8 +19,8 @@ BUNDLE = -shared
 endif
 
 INSTALL_DIR ?= $(HOME)/Documents/Pd/externals/wsjson
-SOURCES = wsjson.c ws_client.c json_decode.c
-HEADERS = ws_client.h
+SOURCES = wsjson.c ws_client.c json_decode.c netchimes_pd.c netchimes_protocol.c
+HEADERS = ws_client.h netchimes_protocol.h
 
 .PHONY: all install clean test
 all: $(TARGET)
@@ -32,12 +32,22 @@ $(TARGET): $(SOURCES) $(HEADERS)
 tests/test_json: tests/test_json.c json_decode.c $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I. $(DEPS_CFLAGS) $(LDFLAGS) -o "$@" tests/test_json.c json_decode.c $(DEPS_LIBS) -lm
 
-test: tests/test_json
+tests/test_netchimes: tests/test_netchimes.c netchimes_protocol.c $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I. $(DEPS_CFLAGS) $(LDFLAGS) -o "$@" tests/test_netchimes.c netchimes_protocol.c $(DEPS_LIBS) -lm
+
+tests/test_session: tests/test_session.c netchimes_pd.c netchimes_protocol.c $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I. -I"$(PD_INCLUDE)" $(DEPS_CFLAGS) $(LDFLAGS) -o "$@" tests/test_session.c netchimes_protocol.c $(DEPS_LIBS) -lm
+
+test: tests/test_json tests/test_netchimes tests/test_session
 	./tests/test_json
+	./tests/test_netchimes
+	./tests/test_session
 
 install: $(TARGET)
 	mkdir -p "$(INSTALL_DIR)"
 	cp "$(TARGET)" wsjson-help.pd README.md "$(INSTALL_DIR)/"
+	cp ../../abstractions/netchimes/netchimes.pd ../../abstractions/netchimes/netchimes-help.pd "$(INSTALL_DIR)/"
+	cp ../../abstractions/netchimes/README.md "$(INSTALL_DIR)/netchimes-README.md"
 
 clean:
-	rm -f wsjson.pd_darwin wsjson.pd_linux tests/test_json
+	rm -f wsjson.pd_darwin wsjson.pd_linux tests/test_json tests/test_netchimes tests/test_session
