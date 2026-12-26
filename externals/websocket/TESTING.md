@@ -5,16 +5,29 @@
 The parser, protocol and mocked Pd adapter tests pass with Jansson 2.14
 and Pd 0.55.2 headers. The adapter tests exercise the real C state logic,
 including acknowledgement gating, resubscription, collection revisions,
-metadata output and saved-vs-live separation. The entire external has not
-yet been built or loaded with libwebsockets for this release in this workspace.
-Run the full build and local socket test on macOS or Linux before deployment.
+metadata output and saved-vs-live separation. The development workspace did not include a full libwebsockets/Pd
+runtime; subsequent target-machine verification is recorded below.
 
 The project owner successfully compiled wsjson 0.2.0 on Apple Silicon
 with Pd 0.55-2, libwebsockets 5.1.0 and Jansson 2.15.1; all three test
 suites passed. The successful build required `-D_DARWIN_C_SOURCE` and
 the Homebrew OpenSSL 3 include path in addition to the POSIX feature
 macro. These macOS-specific settings are now included in the Makefile.
-Live Pd loading and production-server interoperability remain to be tested.
+
+### Live production verification — December 26, 2026
+
+The project owner confirmed that the installed external connects and
+receives sensor data in Pd on macOS from the live netChimes v2 server
+(`wss://mediatedspaces.net:7778/`). This validates the tested production
+WSS connection and subscription/data reception path on that Mac, in
+addition to the successful compile and automated tests above.
+
+Not explicitly confirmed in the live session: reconnection after a
+network interruption, collection membership changes, the heartbeat and
+serendipity outlets separately, and saved-reading/manifest commands.
+These are covered by the automated or simulated protocol tests where
+applicable; repeat live tests as needed before unattended installation.
+A full v0.2.0 build and live test on Linux remain to be completed.
 
 ## Previous 0.1.0 validation
 
@@ -34,8 +47,9 @@ libwebsockets 4.3.5 and Jansson 2.14:
 - Connection toggle off cancels retries; endpoint switch while enabled
   directs subsequent sends to the new server.
 
-Not yet verified: actual compilation/loading on macOS; live data transfer
-against a production WebSocket server (local mock servers were used above).
+For the historical 0.1.0 test run, macOS compilation/loading and production
+server data transfer were not yet verified. See the current release
+validation above for the subsequent 0.2.0 macOS live test.
 No macOS binary is supplied. This release is source code.
 
 ## Repeat a local test

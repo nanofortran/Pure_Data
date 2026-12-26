@@ -113,5 +113,11 @@ real-time. Use status counters to monitor overload.
 ## Testing
 
 `netchimes-help.pd` includes a local loopback option and live server option.
-The parser and mocked adapter automated tests passed; real Pd loading,
-TLS handshake and live server interop on the target OS still need testing.
+The parser, protocol and mocked adapter automated tests passed.
+On December 26, 2026 the project owner confirmed a successful macOS
+build (Apple Silicon, Pd 0.55-2) and live sensor data reception in Pure
+Data from `wss://mediatedspaces.net:7778/`. The production connection
+and live subscription/data reception are working on that Mac. Individual
+live heartbeat/serendipity, reconnection, collection changes, and historical
+requests have not yet been separately confirmed on the production server.
+See the external's TESTING.md for detailed verification and test steps.

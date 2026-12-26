@@ -227,8 +227,15 @@ if processing a high-rate stream.
 
 ## Tests
 
-`make test` compiles and runs the parser and selector tests.
-See TESTING.md for loopback tests and the verified platform.
+`make test` compiles and runs the parser/selector, protocol, and mocked
+adapter session tests.
+
+**Live verification (December 26, 2026):** The project owner successfully
+compiled and installed wsjson 0.2.0 on Apple Silicon macOS using Pd 0.55-2,
+libwebsockets 5.1.0 and Jansson 2.15.1. All three automated test suites passed.
+The installed netchimes abstraction connected to the production endpoint
+`wss://mediatedspaces.net:7778/` and received live sensor data in Pure Data.
+See [TESTING.md](TESTING.md) for validation scope and repeatable tests.
 
 ## Source layout
 
