@@ -9,6 +9,13 @@ metadata output and saved-vs-live separation. The entire external has not
 yet been built or loaded with libwebsockets for this release in this workspace.
 Run the full build and local socket test on macOS or Linux before deployment.
 
+The project owner successfully compiled wsjson 0.2.0 on Apple Silicon
+with Pd 0.55-2, libwebsockets 5.1.0 and Jansson 2.15.1; all three test
+suites passed. The successful build required `-D_DARWIN_C_SOURCE` and
+the Homebrew OpenSSL 3 include path in addition to the POSIX feature
+macro. These macOS-specific settings are now included in the Makefile.
+Live Pd loading and production-server interoperability remain to be tested.
+
 ## Previous 0.1.0 validation
 
 Verified in a Linux x86-64 environment with Pd Vanilla 0.55.2,

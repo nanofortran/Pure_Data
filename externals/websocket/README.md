@@ -15,11 +15,16 @@ Install Apple's command-line tools if needed (`xcode-select --install`).
 With Homebrew installed:
 
 ```sh
-brew install pkgconf libwebsockets jansson
+brew install pkgconf libwebsockets jansson openssl@3
 cd Pure_Data/externals/websocket
-make PD_INCLUDE="/Applications/Pd.app/Contents/Resources/src"
-make PD_INCLUDE="/Applications/Pd.app/Contents/Resources/src" install
+make PD_APP="/Applications/Pd-0.55-2.app" all test install
 ```
+
+Substitute your installed Pd application name for the example above. The
+macOS Makefile automatically adds `_DARWIN_C_SOURCE`, discovers Homebrew's
+pkg-config paths, and includes the headers from `brew --prefix openssl@3`.
+For a different OpenSSL installation override `OPENSSL_PREFIX`. The
+existing Linux compiler flags are unchanged.
 
 Keep the repository directory layout intact (the installer also copies
 `../../abstractions/netchimes/`). If Pd is in another location or its application does not include `m_pd.h`,
