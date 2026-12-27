@@ -1,4 +1,8 @@
-# windFlow~ 0.1.0 — ADSR, 64 independent grain clocks, autonomous drift, hexatonic trajectories and DSP sleep
+# windFlow~ 0.1.1 — ADSR, 64 independent grain clocks, autonomous drift, hexatonic trajectories and DSP sleep
+
+**0.1.1 — patch organization only.** Readability revision: command dispatch, strike/envelope settings, sample loader, grain settings, hexatonics, density/sleep, per-strike variation and autonomous drift are named subpatches. The voice has dedicated density/sleep, duration and pan-drift control sections. Local `$0-clean-...` buses link control sections synchronously; the oscillator/voice bank, switch~, stereo mix and diagnostic signal outputs retain explicit connections.
+
+The existing public message API and musical/DSP design are retained. All local buses are instance-scoped; no shared global controls are introduced. Static/model checks passed; live Pd GUI, DSP and CPU testing are still pending.
 
 A continuous audio-rate granular sampler with a wind-actuated ADSR gesture
 envelope. Separate from windGrain~ (which starts grains on bangs).

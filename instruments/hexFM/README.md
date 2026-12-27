@@ -1,4 +1,8 @@
-# hexFM 0.4.0 — Pure Data Vanilla
+# hexFM 0.4.1 — Pure Data Vanilla
+
+**0.4.1 — patch organization only.** Readability revision: the visible GOP panel is unchanged. GUI-to-command and silent display adapters are shared through instance-local messages. Find named UI blocks below the panel, an organized allocation/timbre/gesture backend, and the six unchanged FM component paths inside `hexFM-components~`. The new component abstraction preserves the seven input signals and both summed outputs without wireless DSP buses.
+
+The existing public message API and musical/DSP design are retained. All local buses are instance-scoped; no shared global controls are introduced. Static/model checks passed; live Pd GUI, DSP and CPU testing are still pending.
 
 **0.4.0 adds three independent quaternary note-gesture fields: gain,
 position and width.** Each admitted note gets its own three yarrow
@@ -74,9 +78,11 @@ polarity projection for duration, envelope breakpoints, and bank selection.
 
 No sound files, external libraries, external MIDI device or compilation
 are required. Keep all .pd files together. The included hexSequencer
-patch and its dependencies are the updated 0.2.0 version, including the
+patch and its dependencies are the updated 0.2.1 version, including the
 independently cast pitch tables. No audio file is rendered by the package;
 Pd synthesizes the output in real time.
+
+The sequencer is also available as a separate, independent package. A synchronized copy remains here so the combined help patch is portable.
 
 For a standalone pitch-table runtime check, run python3 test_sequencer_runtime.py --pd /path/to/pd. The new pitch lookup and both help patches have passed static checks; live Pd execution is not available in the build environment.
 
@@ -497,7 +503,7 @@ so lower master volume if audible distortion occurs.
   casting and six ascending breakpoint groups.
 - bits2int.pd — reusable binary projection.
 - hexFM-rampView.pd — normalized graphs of the six envelopes.
-- hexSequencer.pd and its dependency patches — previous sequencer.
+- hexSequencer.pd and its dependency patches — standalone sequencer 0.2.1, bundled for the combined demo.
 
 ## Verification
 

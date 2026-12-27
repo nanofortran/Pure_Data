@@ -18,16 +18,17 @@ externals, reusable abstractions and instruments developed for the
 | --- | --- | --- |
 | [netchimes](abstractions/netchimes/) | 0.1.0 | Public v2 listener with discovery, subscriptions, and separately routed events; requires wsjson 0.2.0. |
 | [castYarrow](abstractions/castYarrow/) | 0.1.0 | Independent I Ching casting abstraction simulating the yarrow-stalk procedure. |
+| [hexSequencer](abstractions/hexSequencer/) | 0.2.1 | Independent self-modifying quaternary-hexagram sequencer; MIDI note output for any instrument, with separate pitch-table casts. |
 | [grainVoice](abstractions/grainVoice/) | 0.1.0 | Single grain voice, staggered grain trains, sample loader and graphical control abstraction; baseline for hexGrain. |
 
 ## Instruments
 
 | Project | Version | Description |
 | --- | --- | --- |
-| [hexFM](instruments/hexFM/) | 0.4.0 | 64-voice, six-component FM instrument with independent spectral and note-level gain/position/width quaternary trajectories, note envelope and bundled hexSequencer 0.2.0. |
-| [hexGrain](instruments/hexGrain/) | 0.4.0 | Six dedicated granular pitch streams controlled by harmonic, registral and amplitude hexagrams; built-in independent yarrow casters, adjustable density, master pitch and volume. |
-| [windGrain](instruments/windGrain/) | 0.1.0 | Stereo, bang-triggered 16-voice granular sampler for wind-actuated events. |
-| [windFlow](instruments/windFlow/) | 0.1.0 | Continuous granular sampler with 64 independent grain clocks, ADSR, autonomous drift, hexatonic pitch trajectories and DSP sleep. |
+| [hexFM](instruments/hexFM/) | 0.4.1 | 64-voice, six-component FM instrument with independent spectral and note-level gain/position/width quaternary trajectories, note envelope and bundled hexSequencer 0.2.1. |
+| [hexGrain](instruments/hexGrain/) | 0.4.1 | Six dedicated granular pitch streams controlled by harmonic, registral and amplitude hexagrams; built-in independent yarrow casters, adjustable density, master pitch and volume. |
+| [windGrain](instruments/windGrain/) | 0.1.1 | Stereo, bang-triggered 16-voice granular sampler for wind-actuated events. |
+| [windFlow](instruments/windFlow/) | 0.1.1 | Continuous granular sampler with 64 independent grain clocks, ADSR, autonomous drift, hexatonic pitch trajectories and DSP sleep. |
 
 The instrument and abstraction directories are self-contained snapshots.
 Keep each project's patches and included original synthetic demo WAV
@@ -45,7 +46,7 @@ monitoring level.
 - [castYarrow-help.pd](abstractions/castYarrow/castYarrow-help.pd)
 - [grainVoice~-help.pd](abstractions/grainVoice/grainVoice~-help.pd)
 - [grainTrain-ui~-help.pd](abstractions/grainVoice/grainTrain-ui~-help.pd)
-- [hexFM-help.pd](instruments/hexFM/hexFM-help.pd) — includes the hexSequencer; [standalone sequencer help](instruments/hexFM/hexSequencer-help.pd).
+- [hexFM-help.pd](instruments/hexFM/hexFM-help.pd) — includes the hexSequencer; [standalone sequencer help](abstractions/hexSequencer/hexSequencer-help.pd).
 - [hexGrain-ui~-help.pd](instruments/hexGrain/hexGrain-ui~-help.pd)
 - [windGrain~-help.pd](instruments/windGrain/windGrain~-help.pd)
 - [windFlow~-help.pd](instruments/windFlow/windFlow~-help.pd)
@@ -54,27 +55,30 @@ External build instructions and tests remain in their respective directories.
 
 ### Development history
 
-The four hexGrain revisions are preserved in Git history at
+The hexGrain revisions are preserved in Git history at
 `instruments/hexGrain/`, in order:
 
 - **0.1.0:** eight-grain hexagram instrument.
 - **0.2.0:** six dedicated streams and harmonic/registral fields.
 - **0.3.0:** optimized six-line engine, selectable grain density and master pitch.
 - **0.4.0:** independent amplitude field, built-in yarrow casters and master volume.
+- **0.4.1:** organization-only cleanup of parameter processing, file loading and hexagram readouts.
 
 Consult the project README at each historical commit for that version's
 specific instructions. Do not merge files from different versions.
 The two saved grainVoice 0.1.0 archive names contained identical bytes;
 the repository preserves the baseline once.
 
-The hexFM 0.4.0 package is imported as a standalone snapshot (including hexSequencer 0.2.0). See its [README](instruments/hexFM/README.md) for revision history, command reference and tests. Its three independent note-level gesture casts complement the five spectral trajectories. The same snapshot is available in [_hex](https://github.com/nanofortran/_hex/tree/main/pd/hexFM).
+The hexFM 0.4.1 package remains self-contained (including a synchronized copy of hexSequencer 0.2.1). The sequencer also has its own standalone directory at `abstractions/hexSequencer/`. See its [README](instruments/hexFM/README.md) for revision history, command reference and tests. Its three independent note-level gesture casts complement the five spectral trajectories. The same snapshot is available in [_hex](https://github.com/nanofortran/_hex/tree/main/pd/hexFM).
+
+The readability revisions of hexFM, hexGrain, windFlow, windGrain and hexSequencer group controls into named functional sections, use instance-local message buses and preserve explicit signal-rate paths. No intended synthesis or sequencing changes; existing help patches and public APIs remain compatible.
 
 ### Validation
 
 Included Python static-patch and mathematical/model checks pass for each
 imported version. The checks do not replace interactive Pd testing, audio
 audition, or real-time CPU/performance measurements. No new live Pd runtime
-test was performed for the synthesis package imports. For hexFM 0.4.0, patch, sequencer, quaternary trajectory and gesture geometry checks pass; live audio and CPU usage remain unverified.
+test was performed for the synthesis package imports. For hexFM 0.4.1, patch, sequencer, quaternary trajectory and gesture geometry checks pass; live audio and CPU usage remain unverified.
 
 ## Other directories
 

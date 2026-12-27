@@ -1,10 +1,12 @@
-# hexSequencer 0.2.0
+# hexSequencer 0.2.1
 **Synchronicity machine #1 — Pure Data port**
 
 A self-modifying, control-rate sequencer based on the supplied Max patch.
 This is a Pure Data Vanilla abstraction, not a C external or a granulator.
 No DSP, external libraries, MIDI hardware, sound files or compilation are
 required. Its MIDI note numbers can drive any instrument you choose.
+
+**0.2.1 — organization-only revision.** The transport and pitch GUI controls now use named functional blocks and reusable instance-local command / silent-view adapters; the dispatch router is grouped separately. The sequence rules, port order, pitch mapping, seed behavior and default values remain unchanged. The visible panel is retained.
 
 ## Getting started
 
@@ -238,14 +240,14 @@ plays the first cell of the new collective.
 
 ## Validation
 
-`python3 check_patches.py` checks Pd connection and port indexes, runs
+`python3 check_sequencer.py` checks Pd connection and port indexes, runs
 43,688 exhaustive small-collective reference-model traversals in both
 directions, tests larger collectives, pitch class and MIDI range invariants,
 and enumerates the physical yarrow probabilities.
 
 For actual Pd execution, run:
 
-    python3 test_runtime.py --pd /path/to/pd
+    python3 test_sequencer_runtime.py --pd /path/to/pd
 
 Omit --pd if Pd is in your PATH. On macOS, the executable is normally
 inside the Pd application bundle at Contents/Resources/bin/pd; use the

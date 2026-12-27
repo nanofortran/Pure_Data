@@ -2,11 +2,21 @@
 from pathlib import Path
 import re, math, random, wave
 root=Path(__file__).resolve().parent
-for f in root.glob("*.pd"):
-    lines=f.read_text().splitlines()
-    nodes=[line for line in lines if line.startswith("#X ") and not line.startswith("#X connect ")]
-    # Known arities of used Pd objects. Use explicit counts for expr variables.
+def parse_canvases(lines):
+    stack=[];done=[]
+    for l in lines:
+        if l.startswith('#N canvas '):stack.append(([],[]))
+        elif l.startswith('#X restore '):
+            nodes,wires=stack.pop();done.append((nodes,wires))
+            ports=(sum(isinstance(x,str) and bool(re.search(r' inlet~?;$',x)) for x in nodes),sum(isinstance(x,str) and bool(re.search(r' outlet~?;$',x)) for x in nodes))
+            stack[-1][0].append(ports)
+        elif l.startswith('#X connect '):stack[-1][1].append(l)
+        elif l.startswith(('#X obj ','#X msg ','#X text ','#X floatatom ')):stack[-1][0].append(l)
+    assert len(stack)==1
+    return done+stack
+for f in root.glob('*.pd'):
     def arities(line):
+        if isinstance(line,tuple):return line
         if line.startswith("#X text "):return (0,0)
         if line.startswith(("#X msg ","#X floatatom ")):return (1,1)
         toks=line.rstrip(';').split()[4:]
@@ -39,13 +49,13 @@ for f in root.glob("*.pd"):
         if kind=='array':return 1,1
         if kind in ('abs','int','tabread~','line~','vline~','wrap~','cos~','sig~','tabread4~','symbol','openpanel','env~','snapshot~','tgl'):return 1,1
         raise ValueError(line)
-    for line in lines:
-        if line.startswith("#X connect "):
+    for nodes,wires in parse_canvases(f.read_text().splitlines()):
+        for line in wires:
             a,ao,b,bi=map(int,re.findall(r'\d+',line))
             assert a<len(nodes) and b<len(nodes),line
             ai,an=arities(nodes[a]);bn,bo=arities(nodes[b])
-            assert ao<an and bi<bn, (line,nodes[a],nodes[b])
-    print(f"{f.name}: {len(nodes)} nodes; connection arities valid")
+            assert ao<an and bi<bn,(line,nodes[a],nodes[b])
+    print(f'{f.name}: all canvas connection arities valid')
 rng=random.Random(137)
 hann=lambda x: 0.5-0.5*math.cos(2*math.pi*(x%1))
 for _ in range(40000):
@@ -242,15 +252,33 @@ v.target(300,0);v.advance(419);assert v.active
 v.advance(420);assert not v.active
 # New route selectors and all four drift instances are present and local/shared
 # allocation matches design. Check selector destinations by actual graph.
-nodes=[l for l in main.splitlines() if l.startswith('#X ') and not l.startswith('#X connect ')]
-route=next(i for i,l in enumerate(nodes) if ' route bang ' in l)
-selectors=nodes[route].rstrip(';').split()[5:]
-connections=[tuple(map(int,re.findall(r'\d+',l))) for l in main.splitlines() if l.startswith('#X connect ')]
+# Resolve the instance-local cleanup buses in the nested canvases.
+canvases=parse_canvases(main.splitlines())
+nodes={};connections=[]
+for c,(nn,ww) in enumerate(canvases):
+    nodes.update({(c,i):l for i,l in enumerate(nn) if isinstance(l,str)})
+    for l in ww:
+        a,ao,b,bi=map(int,re.findall(r'\d+',l));connections.append(((c,a),ao,(c,b),bi))
+receivers={}
+for i,l in nodes.items():
+    if r' r \$0-clean-' in l:
+        key=l.split()[-1];assert key not in receivers
+        receivers[key]=i
+def effective_dest(a,ao):
+    out=[]
+    for src,port,b,bi in connections:
+        if src!=a or port!=ao:continue
+        if b in nodes and r' s \$0-clean-' in nodes[b]:
+            rec=receivers[nodes[b].split()[-1]]
+            out.extend(effective_dest(rec,0))
+        else:out.append((b,bi))
+    return out
 for name in ('sizedrift','sizedrifttime','scandrift','scandrifttime','densitydrift','densitydrifttime','pandrift','pandrifttime','autonomy'):
-    idx=selectors.index(name)
-    (clip,)=tuple(b for a,ao,b,bi in connections if a==route and ao==idx)
+    route=next(i for i,l in nodes.items() if ' route ' in l and name in l.rstrip(';').split()[5:])
+    idx=nodes[route].rstrip(';').split()[5:].index(name)
+    ((clip,_),)=effective_dest(route,idx)
     assert ' clip ' in nodes[clip]
-    assert any(a==clip and ('s \\$0-'+name+';') in nodes[b] for a,ao,b,bi in connections)
+    assert any((r's \$0-'+name+';') in nodes[b] for b,bi in effective_dest(clip,0))
 assert main.count(' windFlow-drift;')==2
 assert voice.count(' windFlow-drift;')==2
 assert 'clip 1 3600000' in main and 'clip 1 3600000' in (root/'windFlow-adsr~.pd').read_text()

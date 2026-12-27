@@ -1,4 +1,8 @@
-# hexGrain 0.4.0 — harmonic, registral and amplitude fields
+# hexGrain 0.4.1 — harmonic, registral and amplitude fields
+
+**0.4.1 — patch organization only.** Readability revision: the visible grain and hexagram panel is unchanged. The sample controls, harmonic/registral/amplitude controls, cast buttons, file loader, and hexagram readouts are organized in named subpatches. Repeated parameter clamps and GUI updates use shared `hexGrain-param*` abstractions; all command ranges, defaults, local sample buffer, and signal paths remain intact.
+
+The existing public message API and musical/DSP design are retained. All local buses are instance-scoped; no shared global controls are introduced. Static/model checks passed; live Pd GUI, DSP and CPU testing are still pending.
 
 This is a separate revision of the CPU-optimized 0.3.0 instrument.
 It retains six dedicated line engines and adds an amplitude hexagram,

@@ -277,14 +277,15 @@ linked(tg,'t b b',0,'hexFM-cast5Q',0)
 linked(tg,'hexFM-cast5Q',0,'unpack f f f f f',0)
 linked(tg,'unpack f f f f f',0,'pack f f f f f f',0)
 vg=graphs['hexFMVoice~']
-# Note packet's seventh atom is latched in f only on the allocated voice.
-assert (9,6,10,1) in vg['wires']
-assert (2,0,10,0) in vg['wires']
-assert (10,0,40,0) in vg['wires']
-assert (40,1,12,0) in vg['wires'] and (12,0,7,0) in vg['wires']
-assert (40,0,41,0) in vg['wires'] and (41,1,42,0) in vg['wires']
-assert node_text(vg,42)==r's \$2-event-duration-view'
-for k in (30,32,34,36,38): assert (9,6,k,1) in vg['wires']
+def vi(i):return i if i<=22 else i-5
+def vw(a,ao,b,bi):return (vi(a),ao,vi(b),bi) in vg['wires']
+# Same lifecycle and per-event duration connections, now alongside a single
+# six-component signal abstraction.
+assert vw(9,6,10,1) and vw(2,0,10,0) and vw(10,0,40,0)
+assert vw(40,1,12,0) and vw(12,0,7,0)
+assert vw(40,0,41,0) and vw(41,1,42,0)
+assert node_text(vg,vi(42))==r's \$2-event-duration-view'
+for k in (30,32,34,36,38):assert vw(9,6,k,1)
 cg=graphs['hexFMComponent~']
 assert (8,6,9,1) in cg['wires'] and (9,0,10,0) in cg['wires']
 eg=graphs['hexFM-env~']
@@ -298,5 +299,5 @@ linked(lastg,'t l l',0,'hexFM-paramView 0',0)
 linked(lastg,'t l l',1,'hexFM-paramView 1',0)
 linked(lastg,'hexFM-paramView 0',0,r'hexFM-lastRow \$1 eventInitial',0)
 linked(lastg,'hexFM-paramView 1',0,r'hexFM-lastRow \$1 eventRelated',0)
-assert (52,0,index(vg,r's \$2-last-packet'),0) in vg['wires']
+assert (vi(52),0,index(vg,r's \$2-last-packet'),0) in vg['wires']
 print('Last-note displays: both endpoint rows are fed from the actual allocated voice packet, separately from fixed controls.')

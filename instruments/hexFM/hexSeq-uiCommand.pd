@@ -1,0 +1,9 @@
+#N canvas 50 50 420 220 12;
+#X text 20 15 GUI input -> public command bus;
+#X obj 20 45 r \$1-\$2;
+#X obj 20 80 list prepend \$3;
+#X obj 20 115 list trim;
+#X obj 20 150 s \$1-command;
+#X connect 1 0 2 0;
+#X connect 2 0 3 0;
+#X connect 3 0 4 0;

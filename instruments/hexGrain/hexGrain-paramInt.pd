@@ -1,0 +1,8 @@
+#N canvas 50 50 460 240 12;
+#X obj 20 40 r \$1-\$2-in;
+#X obj 20 80 clip \$3 \$4;
+#X obj 20 115 int;
+#X obj 20 155 hexGrain-paramOutput \$1 \$2;
+#X connect 0 0 1 0;
+#X connect 1 0 2 0;
+#X connect 2 0 3 0;

@@ -5,19 +5,27 @@ import re
 import wave
 from pathlib import Path
 here=Path(__file__).resolve().parent
-for patch in here.glob("*.pd"):
+def parse_canvases(lines):
+    stack=[];done=[]
+    for l in lines:
+        if l.startswith('#N canvas '):stack.append(([],[]))
+        elif l.startswith('#X restore '):
+            done.append(stack.pop());stack[-1][0].append(l)
+        elif l.startswith('#X connect '):stack[-1][1].append(l)
+        elif l.startswith(('#X obj ','#X msg ','#X text ','#X floatatom ')):stack[-1][0].append(l)
+    assert len(stack)==1
+    return done+stack
+for patch in here.glob('*.pd'):
     lines=patch.read_text().splitlines()
-    assert lines[0].startswith("#N canvas ")
-    assert all(line.endswith(";") for line in lines)
-    nodes=[line for line in lines if line.startswith("#X ") and not line.startswith("#X connect")]
-    for line in lines:
-        if line.startswith("#X connect"):
-            m=re.fullmatch(r"#X connect (\d+) (\d+) (\d+) (\d+);",line)
-            assert m, line
+    assert lines[0].startswith('#N canvas ') and all(l.endswith(';') for l in lines)
+    for nodes,wires in parse_canvases(lines):
+        for line in wires:
+            m=re.fullmatch(r'#X connect (\d+) (\d+) (\d+) (\d+);',line)
+            assert m,line
             a,ao,b,bi=map(int,m.groups())
-            assert a<len(nodes) and b<len(nodes), line
-            assert not nodes[a].startswith("#X text") and not nodes[b].startswith("#X text"), line
-    print(f"{patch.name}: {len(nodes)} nodes; valid connection indices")
+            assert a<len(nodes) and b<len(nodes),line
+            assert not nodes[a].startswith('#X text') and not nodes[b].startswith('#X text'),line
+    print(f'{patch.name}: all canvas connection indices valid')
 rng=random.Random(17)
 for _ in range(50000):
     frames=rng.randrange(8,16777217)

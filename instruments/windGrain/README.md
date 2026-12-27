@@ -1,4 +1,8 @@
-# windGrain~ 0.1.0
+# windGrain~ 0.1.1
+
+**0.1.1 — patch organization only.** Readability revision: named command router, clock and trigger, sample loader, grain-event and master-level subpatches. Instance-local control buses connect the sections; the grain voice bank, stereo gain and signal outputs remain explicit.
+
+The existing public message API and musical/DSP design are retained. All local buses are instance-scoped; no shared global controls are introduced. Static/model checks passed; live Pd GUI, DSP and CPU testing are still pending.
 
 A stereo, 16-voice granular sampler implemented as Pure Data Vanilla
 abstractions. Built to complement wsjson and netChimes. No externals,
