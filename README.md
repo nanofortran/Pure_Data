@@ -18,14 +18,15 @@ externals, reusable abstractions and instruments developed for the
 | --- | --- | --- |
 | [netchimes](abstractions/netchimes/) | 0.1.0 | Public v2 listener with discovery, subscriptions, and separately routed events; requires wsjson 0.2.0. |
 | [castYarrow](abstractions/castYarrow/) | 0.1.0 | Independent I Ching casting abstraction simulating the yarrow-stalk procedure. |
-| [hexSequencer](abstractions/hexSequencer/) | 0.2.1 | Independent self-modifying quaternary-hexagram sequencer; MIDI note output for any instrument, with separate pitch-table casts. |
+| [hexSequencer](abstractions/hexSequencer/) | 0.3.0 | Independent self-modifying quaternary-hexagram sequencer; MIDI pitch, note length and event bang with independently cast pitch and duration tables. |
 | [grainVoice](abstractions/grainVoice/) | 0.1.0 | Single grain voice, staggered grain trains, sample loader and graphical control abstraction; baseline for hexGrain. |
 
 ## Instruments
 
 | Project | Version | Description |
 | --- | --- | --- |
-| [hexFM](instruments/hexFM/) | 0.4.1 | 64-voice, six-component FM instrument with independent spectral and note-level gain/position/width quaternary trajectories, note envelope and bundled hexSequencer 0.2.1. |
+| [hexFM](instruments/hexFM/) | 0.4.1 | 64-voice, six-component FM instrument with independent spectral and note-level gain/position/width quaternary trajectories, note envelope and bundled hexSequencer 0.3.0. |
+| [hexSample](instruments/hexSample/) | 0.1.0 | 16-voice sampler; six resizable buffers, hexagram selection, direction/reversal, gain, spatial position, and stereo width. | 
 | [hexGrain](instruments/hexGrain/) | 0.4.1 | Six dedicated granular pitch streams controlled by harmonic, registral and amplitude hexagrams; built-in independent yarrow casters, adjustable density, master pitch and volume. |
 | [windGrain](instruments/windGrain/) | 0.1.1 | Stereo, bang-triggered 16-voice granular sampler for wind-actuated events. |
 | [windFlow](instruments/windFlow/) | 0.1.1 | Continuous granular sampler with 64 independent grain clocks, ADSR, autonomous drift, hexatonic pitch trajectories and DSP sleep. |
@@ -69,7 +70,7 @@ specific instructions. Do not merge files from different versions.
 The two saved grainVoice 0.1.0 archive names contained identical bytes;
 the repository preserves the baseline once.
 
-The hexFM 0.4.1 package remains self-contained (including a synchronized copy of hexSequencer 0.2.1). The sequencer also has its own standalone directory at `abstractions/hexSequencer/`. See its [README](instruments/hexFM/README.md) for revision history, command reference and tests. Its three independent note-level gesture casts complement the five spectral trajectories. The same snapshot is available in [_hex](https://github.com/nanofortran/_hex/tree/main/pd/hexFM).
+The hexFM 0.4.1 package remains self-contained (including a synchronized copy of hexSequencer 0.3.0). The sequencer also has its own standalone directory at `abstractions/hexSequencer/`. See its [README](instruments/hexFM/README.md) for revision history, command reference and tests. Its three independent note-level gesture casts complement the five spectral trajectories. The same snapshot is available in [_hex](https://github.com/nanofortran/_hex/tree/main/pd/hexFM).
 
 The readability revisions of hexFM, hexGrain, windFlow, windGrain and hexSequencer group controls into named functional sections, use instance-local message buses and preserve explicit signal-rate paths. No intended synthesis or sequencing changes; existing help patches and public APIs remain compatible.
 
@@ -86,3 +87,7 @@ test was performed for the synthesis package imports. For hexFM 0.4.1, patch, se
   for the saved granular instrument implementation.
 - `examples/` — example patch scaffolding.
 - `docs/` — development documentation scaffolding.
+
+## hexSample~ and event sequencing
+
+Open [hexSample-help.pd](instruments/hexSample/hexSample-help.pd) for the coupled hexSequencer 0.3.0 / hexSample~ 0.1.0 demonstration. The sampler has six resizable slots, synthetic diagnostic buffers for the help patch, one-shot and gated voices, pitch-rate transposition and smooth quaternary playback/spatial trajectories. The original seven sequencer outlets remain compatible; the new independent note duration, event bang and atomic note message are appended. Static/model tests passed; live Pd audio, CPU and visual checks remain pending.

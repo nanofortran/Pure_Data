@@ -2,7 +2,7 @@
 #X text 20 10 hexFM + hexSequencer | enable DSP and click RUN or STEP.;
 #X obj 20 30 r \$0-seq;
 #X obj 20 58 hexSequencer;
-#X obj 175 490 r \$0-fm;
+#X obj 175 505 r \$0-fm;
 #X obj 20 520 hexFM-ui~;
 #X obj 20 1395 dac~;
 #X obj 740 55 tgl 24 0 empty empty DSP_on 29 12 0 12 #ffffff #344f6b #404040 0 1;

@@ -45,6 +45,7 @@ def ports(entry):
     if name in ('outlet','s','print','cnv'):return 1,0
     if name in ('v','tabread','tgl','bng','nbx','hsl'):return 1,1
     if name in ('moses',):return 2,2
+    if name=='clip':return 3,1
     if name in ('f','+','-','/','!=','spigot','random','until','metro','delay'):return 2,1
     if name=='tabwrite':return 2,0
     if name=='list':

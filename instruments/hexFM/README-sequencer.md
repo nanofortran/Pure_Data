@@ -1,10 +1,12 @@
-# hexSequencer 0.2.1
+# hexSequencer 0.3.0
 **Synchronicity machine #1 — Pure Data port**
 
 A self-modifying, control-rate sequencer based on the supplied Max patch.
 This is a Pure Data Vanilla abstraction, not a C external or a granulator.
 No DSP, external libraries, MIDI hardware, sound files or compilation are
 required. Its MIDI note numbers can drive any instrument you choose.
+
+**0.3.0 — event-duration bank and event trigger.** The first seven outlets remain compatible. The original pitch and traversal algorithms are unchanged.
 
 **0.2.1 — organization-only revision.** The transport and pitch GUI controls now use named functional blocks and reusable instance-local command / silent-view adapters; the dispatch router is grouped separately. The sequence rules, port order, pitch mapping, seed behavior and default values remain unchanged. The visible panel is retained.
 
@@ -172,8 +174,7 @@ synchronous output events directly back to the control inlet; use
 
 ## Outlets (left to right)
 
-The first six retain the intent of the Max interface; the seventh is
-an additional structured event outlet.
+The first seven outlets are unchanged; three event outlets are appended.
 
 1. MIDI pitch (float, integer note 0–127).
 2. Reset bang (at every new cast / custom collective installation).
@@ -190,6 +191,12 @@ an additional structured event outlet.
        complete
        error invalid_collective
        error unknown_command ...
+
+8. Note duration (milliseconds).
+9. Event trigger (bang).
+10. Atomic note message (note <midi> <duration_ms>).
+
+For each emitted event the legacy MIDI pitch is sent first, then duration, then the atomic note message, and finally the trigger bang. repeat 1 emits a new event on every tick; with repeat 0, suppressed pitches also suppress duration and event trigger. The collective/status metadata still reports every tick. Use the atomic note message OR the three separate outlets, not both.
 
 Every step sends the original/resolved state, the post-mutation direction,
 the pitch calculated before mutation, the live changing-line count, and
@@ -258,3 +265,33 @@ output. It quits only the headless test process.
 The build environment had no Pd runtime. Static wiring and independent
 model tests passed, but the live Pd patch and graphical rendering still
 need verification in your installed version of Pd.
+
+## Duration casting (0.3.0)
+
+Eight independent physical yarrow consultations form a duration bank (A0–A3
+forward, B0–B3 reverse, using the original line state and incoming direction).
+The initial polarity of each six-line casting is encoded as an integer N
+in 0–63. The time mapping is logarithmic:
+
+    duration = lower * (upper / lower) ** (N/63)
+
+The two endpoints are sorted internally if entered in reverse order.
+Defaults: 50 and 700 milliseconds. Limits: 1–30000 milliseconds.
+The result is a note duration, not the metro interval. Overlapping events are
+allowed. Recasting pitch or the sequence does not change this bank.
+
+| Message | Effect |
+|---|---|
+| durationMin 50 | Lower endpoint (ms). |
+| durationMax 30000 | Upper endpoint (ms). |
+| castDurations | Independently recast all eight duration entries. |
+| durationseed 42 | Seed only the duration caster. |
+| dumpDurations | Report the eight raw cast integers as durationTables. |
+
+A fixed duration is obtained by setting both endpoints to the same number.
+The combined hexSample help uses repeat 1, interval 180 ms and 60–600 ms
+duration bounds. The sampler is not required for this abstraction.
+
+The static and model tests do not replace live Pd tests. Run
+python3 test_duration_runtime.py --pd /path/to/pd to verify event ordering,
+the independent duration bank, and the repeat filter.

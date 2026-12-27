@@ -31,7 +31,7 @@
 #X obj 290 240 v \$1-lastpitch;
 #X obj 20 320 sel 1;
 #X obj 20 355 v \$0-pitch;
-#X obj 20 390 t f f;
+#X obj 20 390 t f f f;
 #X obj 170 425 v \$1-lastpitch;
 #X obj 20 425 s \$1-pitch-out;
 #X obj 500 350 t b;
@@ -46,6 +46,8 @@
 #X obj 20 515 sel 1;
 #X msg 20 550 complete;
 #X obj 20 585 s \$1-status;
+#X obj 140 460 s \$1-note-event;
+#X connect 32 0 47 0;
 #X connect 1 0 2 0;
 #X connect 2 2 3 0;
 #X connect 3 0 4 0;
@@ -79,8 +81,8 @@
 #X connect 24 0 30 0;
 #X connect 30 0 31 0;
 #X connect 31 0 32 0;
-#X connect 32 1 33 0;
-#X connect 32 0 34 0;
+#X connect 32 2 33 0;
+#X connect 32 1 34 0;
 #X connect 23 1 35 0;
 #X connect 35 0 37 0;
 #X connect 37 0 38 0;

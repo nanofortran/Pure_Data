@@ -1,5 +1,5 @@
-#N canvas 50 50 1250 1260 12;
-#X obj 10 10 cnv 15 660 395 empty empty empty 20 12 0 14 #f0f0f0 #404040 0;
+#N canvas 50 50 1500 1260 12;
+#X obj 10 10 cnv 15 660 440 empty empty empty 20 12 0 14 #f0f0f0 #404040 0;
 #X text 20 18 hexSequencer  |  synchronicity machine #1;
 #X obj 20 49 tgl 20 0 \$0-ui-run \$0-run-set RUN 25 10 0 12 #ffffff #344f6b #404040 0 1;
 #X obj 100 49 bng 20 250 50 0 \$0-ui-step empty STEP 25 10 0 12 #ffffff #344f6b #404040;
@@ -111,6 +111,20 @@
 #X text 20 625 GUI message and display adapters;
 #X text 20 735 Independent pitch tables;
 #X text 20 1010 Public outlets (MIDI first);
+#X obj 20 423 nbx 6 20 1 30000 0 0 \$0-ui-duration-min \$0-duration-min-set Dur_min_ms 0 -9 0 11 #ffffff #344f6b #404040 50 256;
+#X obj 145 423 nbx 6 20 1 30000 0 0 \$0-ui-duration-max \$0-duration-max-set Dur_max_ms 0 -9 0 11 #ffffff #344f6b #404040 700 256;
+#X obj 270 423 bng 20 250 50 0 \$0-ui-castDurations empty Cast_durations 24 10 0 11 #ffffff #344f6b #404040;
+#X obj 490 423 nbx 6 20 0 30000 0 0 empty \$0-duration-last-set Last_ms 0 -9 0 11 #ffffff #344f6b #404040 0 256;
+#X obj 20 890 hexSeq-duration \$0;
+#X obj 260 890 hexSeq-uiCommand \$0 ui-duration-min durationMin;
+#X obj 260 920 hexSeq-uiCommand \$0 ui-duration-max durationMax;
+#X obj 260 950 hexSeq-uiCommand \$0 ui-castDurations castDurations;
+#X obj 1035 1030 r \$0-duration-out;
+#X obj 1035 1065 outlet;
+#X obj 1180 1030 r \$0-event-bang;
+#X obj 1180 1065 outlet;
+#X obj 1325 1030 r \$0-note-out;
+#X obj 1325 1065 outlet;
 #X connect 21 0 22 0;
 #X connect 30 0 31 0;
 #X connect 31 1 32 0;
@@ -125,4 +139,7 @@
 #X connect 44 0 45 0;
 #X connect 46 0 47 0;
 #X connect 48 0 49 0;
-#X coords 0 0 1 1 660 395 2 10 10;
+#X connect 90 0 91 0;
+#X connect 92 0 93 0;
+#X connect 94 0 95 0;
+#X coords 0 0 1 1 660 440 2 10 10;

@@ -1,0 +1,8 @@
+#N canvas 50 50 420 190 12;
+#X obj 20 25 r \$1-ui-\$2;
+#X obj 20 60 list prepend \$3;
+#X obj 20 95 list trim;
+#X obj 20 130 s \$1-command;
+#X connect 0 0 1 0;
+#X connect 1 0 2 0;
+#X connect 2 0 3 0;
