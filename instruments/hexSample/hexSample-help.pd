@@ -1,4 +1,5 @@
 #N canvas 50 50 1560 850 12;
+#X declare -path ../hexSequencer -path ../../abstractions/hexSequencer;
 #X text 20 10 hexSequencer + hexSample~ | event duration and per-voice sample spatialization;
 #X obj 20 38 declare -path ../hexSequencer -path ../../abstractions/hexSequencer;
 #X obj 20 85 hexSequencer;

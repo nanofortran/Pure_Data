@@ -14,7 +14,7 @@ def parse(path):
             sub=stack.pop();stack[-1]['nodes'].append(('sub',sub))
         elif line.startswith('#X connect '):stack[-1]['wires'].append(tuple(map(int,re.findall(r'\d+',line))))
         elif line.startswith(('#X obj ','#X msg ','#X text ','#X array ','#X floatatom ')):stack[-1]['nodes'].append(('node',line))
-        elif line.startswith(('#X coords ','#A ')):pass
+        elif line.startswith(('#X coords ','#A ','#X declare ')):pass
         else:raise ValueError((path,i,line))
     assert len(stack)==1
     return stack[0]

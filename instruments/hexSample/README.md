@@ -9,7 +9,7 @@ stretcher. It works with hexSequencer 0.3.0 or any event generator.
 
 Open **hexSample-help.pd** in Pd. The patch expects hexSequencer in its own
 directory (a sibling in the _hex repo, or abstractions/hexSequencer in the
-Pure_Data repo). The declare object handles both layouts.
+Pure_Data repo). The load-time declare directive handles both layouts without adding a global Pd search path. Close and reopen the help patch after updating an existing checkout.
 
 1. Enabling DSP, then clicking RUN or STEP on the sequencer, starts sound.
    The help patch populates six synthetic diagnostic sound buffers on load,
