@@ -1,0 +1,7 @@
+#N canvas 55 55 650 210 12;
+#X text 20 10 Duration in ms from one binary hexagram (0..63).;
+#X obj 20 50 inlet;
+#X obj 20 90 expr 100+29900*min(63\,max(0\,$f1))/63;
+#X obj 20 130 outlet;
+#X connect 1 0 2 0;
+#X connect 2 0 3 0;

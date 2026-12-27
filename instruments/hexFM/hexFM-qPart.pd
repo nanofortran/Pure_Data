@@ -1,0 +1,16 @@
+#N canvas 50 50 1050 300 12;
+#X obj 20 25 inlet;
+#X obj 170 25 inlet;
+#X obj 320 25 inlet;
+#X obj 470 25 inlet;
+#X obj 620 25 inlet;
+#X obj 20 90 expr if($f2<2\,$f2\,if($f2==2\,pow(min(1\,max(0\,($f1-$f3)/max(0.000001\,min($f4\,1-$f3))))\,$f5)\,1-pow(min(1\,max(0\,($f1-$f3)/max(0.000001\,min($f4\,1-$f3))))\,$f5)));
+#X obj 20 150 * \$1;
+#X obj 20 200 outlet;
+#X connect 0 0 5 0;
+#X connect 1 0 5 1;
+#X connect 2 0 5 2;
+#X connect 3 0 5 3;
+#X connect 4 0 5 4;
+#X connect 5 0 6 0;
+#X connect 6 0 7 0;

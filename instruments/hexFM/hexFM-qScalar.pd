@@ -1,0 +1,16 @@
+#N canvas 50 50 1400 290 12;
+#X text 20 10 Q >= 0 is packed quaternary. Q < 0 encodes literal value -(value+1).;
+#X obj 20 45 inlet;
+#X obj 310 45 loadbang;
+#X obj 310 85 t b b;
+#X obj 310 125 f \$1;
+#X obj 470 125 f \$2;
+#X obj 20 170 expr if($f1<0\,-$f1-1\,$f2*(1*((int($f1/1)%2+$f3*(int($f1/2)%2))%2)+2*((int($f1/4)%2+$f3*(int($f1/8)%2))%2)+4*((int($f1/16)%2+$f3*(int($f1/32)%2))%2)+8*((int($f1/64)%2+$f3*(int($f1/128)%2))%2)+16*((int($f1/256)%2+$f3*(int($f1/512)%2))%2)+32*((int($f1/1024)%2+$f3*(int($f1/2048)%2))%2)));
+#X obj 20 215 outlet;
+#X connect 1 0 6 0;
+#X connect 2 0 3 0;
+#X connect 3 1 4 0;
+#X connect 3 0 5 0;
+#X connect 4 0 6 1;
+#X connect 5 0 6 2;
+#X connect 6 0 7 0;

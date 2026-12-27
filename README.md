@@ -24,6 +24,7 @@ externals, reusable abstractions and instruments developed for the
 
 | Project | Version | Description |
 | --- | --- | --- |
+| [hexFM](instruments/hexFM/) | 0.4.0 | 64-voice, six-component FM instrument with independent spectral and note-level gain/position/width quaternary trajectories, note envelope and bundled hexSequencer 0.2.0. |
 | [hexGrain](instruments/hexGrain/) | 0.4.0 | Six dedicated granular pitch streams controlled by harmonic, registral and amplitude hexagrams; built-in independent yarrow casters, adjustable density, master pitch and volume. |
 | [windGrain](instruments/windGrain/) | 0.1.0 | Stereo, bang-triggered 16-voice granular sampler for wind-actuated events. |
 | [windFlow](instruments/windFlow/) | 0.1.0 | Continuous granular sampler with 64 independent grain clocks, ADSR, autonomous drift, hexatonic pitch trajectories and DSP sleep. |
@@ -44,6 +45,7 @@ monitoring level.
 - [castYarrow-help.pd](abstractions/castYarrow/castYarrow-help.pd)
 - [grainVoice~-help.pd](abstractions/grainVoice/grainVoice~-help.pd)
 - [grainTrain-ui~-help.pd](abstractions/grainVoice/grainTrain-ui~-help.pd)
+- [hexFM-help.pd](instruments/hexFM/hexFM-help.pd) — includes the hexSequencer; [standalone sequencer help](instruments/hexFM/hexSequencer-help.pd).
 - [hexGrain-ui~-help.pd](instruments/hexGrain/hexGrain-ui~-help.pd)
 - [windGrain~-help.pd](instruments/windGrain/windGrain~-help.pd)
 - [windFlow~-help.pd](instruments/windFlow/windFlow~-help.pd)
@@ -65,12 +67,14 @@ specific instructions. Do not merge files from different versions.
 The two saved grainVoice 0.1.0 archive names contained identical bytes;
 the repository preserves the baseline once.
 
+The hexFM 0.4.0 package is imported as a standalone snapshot (including hexSequencer 0.2.0). See its [README](instruments/hexFM/README.md) for revision history, command reference and tests. Its three independent note-level gesture casts complement the five spectral trajectories. The same snapshot is available in [_hex](https://github.com/nanofortran/_hex/tree/main/pd/hexFM).
+
 ### Validation
 
 Included Python static-patch and mathematical/model checks pass for each
 imported version. The checks do not replace interactive Pd testing, audio
 audition, or real-time CPU/performance measurements. No new live Pd runtime
-test was performed for this import.
+test was performed for the synthesis package imports. For hexFM 0.4.0, patch, sequencer, quaternary trajectory and gesture geometry checks pass; live audio and CPU usage remain unverified.
 
 ## Other directories
 
