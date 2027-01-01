@@ -61,7 +61,7 @@ test: tests/test_json tests/test_netchimes tests/test_session
 install: $(TARGET)
 	mkdir -p "$(INSTALL_DIR)"
 	cp "$(TARGET)" wsjson-help.pd README.md "$(INSTALL_DIR)/"
-	cp ../../abstractions/netchimes/netchimes.pd ../../abstractions/netchimes/netchimes-help.pd "$(INSTALL_DIR)/"
+	cp ../../abstractions/netchimes/netchimes.pd ../../abstractions/netchimes/netchimes-help.pd ../../abstractions/netchimes/netchimesQuery.pd ../../abstractions/netchimes/netchimesQuery-help.pd "$(INSTALL_DIR)/"
 	cp ../../abstractions/netchimes/README.md "$(INSTALL_DIR)/netchimes-README.md"
 
 clean:

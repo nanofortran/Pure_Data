@@ -1,6 +1,6 @@
-# netchimes 0.1.0
+# netchimes 0.2.0
 
-Public netChimes v2 listener for Pure Data Vanilla. Requires wsjson 0.2.0.
+Public netChimes v2 listener for Pure Data Vanilla. Requires wsjson 0.3.0.
 `netchimes.pd` is an abstraction wrapping the native `[wsjson @netchimes]`
 adapter. It uses the same worker and TLS verification as generic wsjson.
 No DSP, gateway credentials, admin access or extra ports are necessary.
@@ -121,3 +121,55 @@ and live subscription/data reception are working on that Mac. Individual
 live heartbeat/serendipity, reconnection, collection changes, and historical
 requests have not yet been separately confirmed on the production server.
 See the external's TESTING.md for detailed verification and test steps.
+
+
+## Independent query socket
+
+The same `[netchimes]` / `[wsjson @netchimes]` instance can receive
+live events and make queries simultaneously. Keep using `connect`
+and `subscribe` for live events. Separately connect the query socket
+with `queryconnect` or `query 1`; both sockets start OFF. The default
+query endpoint is `wss://mediatedspaces.net:7779/` with subprotocol
+`netchimes.query.v2`. It must be deployed on the server first.
+No public history request is sent to the live socket.
+
+| Message | Independent query action |
+| --- | --- |
+| `queryserver wss://host:7779/` | Set query URL |
+| `queryconnect` / `querydisconnect` / `query 1` / `query 0` | Enable/disable query |
+| `history 100 wind ID1 ID2` | Fetch limit 1–100; wind, heartbeat or both; one to four registered IDs |
+| `querylatest ID1 ID2` | Most recent saved observation, up to 16 IDs |
+| `querymanifest` | Enumerate manifest through the query connection |
+| `querystatus` | Query transport status |
+| `queryreconnect 1` / `queryreconnectrate 10` | Query reconnect controls |
+| `querydebug 1` | Query debug (types and sizes) |
+| `querycafile /path/to/ca.pem` | Query-specific optional CA, set disconnected |
+
+Check `query_connected 1` before requesting. One query request in
+flight at a time, with five-second timeout. Reconnect does not replay
+a request; manually request again. Live commands and outputs remain
+independent, including the existing live `manifest` and `latest`
+commands for backwards compatibility.
+
+All replies on outlet four. In particular:
+
+- `query_connected 0/1`, `query_enabled 0/1`, `query_state ...`,
+  `query_error category`, query queue/status counters.
+- `history ID count [kind chime|null temp humidity lux voltage timestamp]...`,
+  one bounded flat message per requested sensor, oldest first.
+- `history_strikes ID latest_wind_timestamp count chime1 ... chimeN`,
+  exactly one atomic wind-only sequence per requested sensor, 0–100.
+  Empty wind history uses `--` timestamp and zero count. Identical
+  consecutive strikes are preserved. `history_end` follows all groups.
+- `query_latest ID kind chime temp humidity lux voltage timestamp`
+  or `query_latest ID none`.
+- `query_manifest version sensor_count collection_count` followed by
+  bounded `query_sensor`, `query_collection`, `query_member` rows and
+  `query_manifest_end`.
+
+The new `[netchimesQuery]` convenience wrapper is query-only in normal
+use, with one metadata outlet and familiar commands `connect`,
+`disconnect`, `server`, `latest`, `manifest`, `status`, `debug`,
+`cafile`, `reconnectrate`, `reconnect` (and 0/1 toggle). It translates
+them to the corresponding query messages. `history` is unchanged.
+Use `netchimesQuery-help.pd` for examples.

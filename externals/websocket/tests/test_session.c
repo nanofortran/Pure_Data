@@ -5,9 +5,10 @@
 #include "../netchimes_pd.c"
 
 struct wsj_client { wsj_status status; };
-static json_t *sent[100];static unsigned nsend;
+static json_t *sent[100];static wsj_client *sent_client[100];static unsigned nsend;
 static int winds,hearts,serendipities,latest_rows,ready_state,metadata;
-static char last_error[128];
+static char last_error[128],last_query_error[128];
+static int history_rows_seen,history_strikes_seen,query_latest_seen,query_metadata,query_connected;
 static t_symbol symbols_table[512];static unsigned nsym;
 t_symbol s_list,s_anything;
 t_symbol *gensym(const char *s)
@@ -16,6 +17,7 @@ t_symbol *gensym(const char *s)
     assert(nsym<512);symbols_table[nsym].s_name=strdup(s);return &symbols_table[nsym++];
 }
 t_symbol *atom_getsymbol(const t_atom *a) { return a->a_type==A_SYMBOL?a->a_w.w_symbol:gensym(""); }
+t_float atom_getfloat(const t_atom *a){return a->a_type==A_FLOAT?a->a_w.w_float:0;}
 void outlet_anything(t_outlet *o,t_symbol *s,int n,t_atom *a)
 {
     (void)o;(void)n;
@@ -23,6 +25,13 @@ void outlet_anything(t_outlet *o,t_symbol *s,int n,t_atom *a)
     if(!strcmp(s->s_name,"latest"))latest_rows++;
     if(!strcmp(s->s_name,"sensor")||!strcmp(s->s_name,"collection")||!strcmp(s->s_name,"member"))metadata++;
     if(!strcmp(s->s_name,"error"))snprintf(last_error,sizeof(last_error),"%s",a[0].a_w.w_symbol->s_name);
+    if(!strcmp(s->s_name,"query_error"))snprintf(last_query_error,sizeof(last_query_error),"%s",a[0].a_w.w_symbol->s_name);
+    if(!strcmp(s->s_name,"query_connected"))query_connected=(int)a[0].a_w.w_float;
+    if(!strcmp(s->s_name,"history")){history_rows_seen++;assert(n==2+7*(int)a[1].a_w.w_float);}
+    if(!strcmp(s->s_name,"history_strikes")){history_strikes_seen++;assert(n==3+(int)a[2].a_w.w_float);}
+    if(!strcmp(s->s_name,"query_latest"))query_latest_seen++;
+    if(!strcmp(s->s_name,"query_sensor")||!strcmp(s->s_name,"query_collection")||!strcmp(s->s_name,"query_member"))query_metadata++;
+
 }
 void outlet_list(t_outlet *o,t_symbol *s,int n,t_atom *a)
 {
@@ -48,7 +57,7 @@ void class_addmethod(t_class *c,t_method f,t_symbol *s,t_atomtype a,...)
 {(void)c;(void)f;(void)s;(void)a;}
 void class_doaddfloat(t_class *c,t_method m){(void)c;(void)m;}
 int wsj_send(wsj_client *c,const char *text,size_t n)
-{(void)c;assert(nsend<100);sent[nsend]=json_loadb(text,n,0,NULL);assert(sent[nsend++]);return 1;}
+{assert(nsend<100);sent_client[nsend]=c;sent[nsend]=json_loadb(text,n,0,NULL);assert(sent[nsend++]);return 1;}
 void wsj_get_status(wsj_client *c,wsj_status *s){*s=c->status;}
 const char *wsj_phase_name(wsj_phase p){return p==WSJ_CONNECTED?"connected":"reconnecting";}
 wsj_event *wsj_pop(wsj_client *c){(void)c;return NULL;}
@@ -115,6 +124,42 @@ int main(void)
     deliver(&x,parse(w));assert(winds==2);
     collection_method(&x,gensym("missing"));assert(!strcmp(last_error,"unknown_collection"));
     assert(json_array_size(x.sent_sensors)==0);
+    /* Independent query transport and request IDs. */
+    wsj_client query_transport={.status={.phase=WSJ_CONNECTED,.enabled=1,.connection_serial=1}};
+    x.query_client=&query_transport;x.query_phase=-1;query_poll(&x,0);
+    assert(query_connected==1);
+    t_atom args[3];SETFLOAT(args,100);sym(args+1,"wind");sym(args+2,"nrf52840:0123456789abcdef");
+    history_method(&x,NULL,3,args);
+    assert(sent_client[nsend-1]==&query_transport&&x.query_kind==QUERY_HISTORY);
+    assert(eq(json_object_get(sent[nsend-1],"request"),"history"));
+    history_method(&x,NULL,3,args);assert(!strcmp(last_query_error,"request_pending"));
+    json_t *reply=json_pack("{s:s,s:s,s:i,s:[s],s:[{s:s,s:[o,o]}]}",
+        "type","history","request_id",x.query_id,"limit",100,"channels","wind",
+        "readings","sensor_id","nrf52840:0123456789abcdef","observations",parse(w),parse(w));
+    assert(reply);
+    /* Same reply arriving on the live connection has no effect. */
+    receive(&x,reply);assert(history_rows_seen==0);
+    query_receive(&x,reply);json_decref(reply);
+    assert(history_rows_seen==1&&history_strikes_seen==1&&winds==2);
+    assert(x.query_kind==QUERY_NONE);
+    history_method(&x,NULL,3,args);
+    reply=json_pack("{s:s,s:s,s:i,s:[s],s:[{s:s,s:[]}]}", "type","history",
+        "request_id","stale","limit",100,"channels","wind","readings","sensor_id","nrf52840:0123456789abcdef","observations");
+    query_receive(&x,reply);assert(x.query_kind==QUERY_HISTORY);
+    json_object_set_new(reply,"request_id",json_string(x.query_id));
+    query_receive(&x,reply);json_decref(reply);
+    assert(history_rows_seen==2&&history_strikes_seen==2);
+    query_latest_method(&x,NULL,1,&id);
+    reply=json_pack("{s:s,s:s,s:[{s:s,s:o}]}","type","latest","request_id",x.query_id,
+        "readings","sensor_id","nrf52840:0123456789abcdef","observation",parse(w));
+    query_receive(&x,reply);json_decref(reply);assert(query_latest_seen==1);
+    query_manifest_method(&x);
+    reply=parse("{\"type\":\"manifest\",\"protocol\":\"2.0\",\"version\":1,\"sensors\":[{\"id\":\"nrf52840:0123456789abcdef\",\"name\":\"Fixture\"}],\"collections\":[]}");
+    json_object_set_new(reply,"request_id",json_string(x.query_id));
+    query_receive(&x,reply);json_decref(reply);query_manifest_step(&x);assert(query_metadata==1);
+    history_method(&x,NULL,3,args);
+    query_transport.status.phase=WSJ_RECONNECTING;query_poll(&x,0);
+    assert(query_connected==0&&x.query_kind==QUERY_NONE&&x.phase==WSJ_CONNECTED);
     destroy(&x);for(unsigned i=0;i<nsend;i++)json_decref(sent[i]);
     for(unsigned i=0;i<nsym;i++)free((void *)symbols_table[i].s_name);
     puts("Adapter handshake, ACK gating, collection revision, history isolation and reconnect passed.");

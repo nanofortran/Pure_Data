@@ -11,7 +11,7 @@
 
 typedef struct {
     t_object object;
-    wsj_client *client;
+    wsj_client *client,*query_client;
     t_clock *clock;
     t_outlet *wind,*heartbeat,*serendipity,*status;
     json_t *sensors,*channels,*manifest,*sent_sensors,*sent_channels,*latest_ids;
@@ -23,6 +23,14 @@ typedef struct {
     size_t dump_sensor,dump_collection,dump_member;
     int dump_header;
     json_int_t announced;
+    /* Independent query connection; it never changes live subscriptions. */
+    int query_phase,query_enabled,query_ticks,query_kind,query_limit;
+    unsigned query_connection,query_error_serial;
+    char query_id[48];
+    json_t *query_ids,*query_channels,*query_manifest;
+    size_t query_sensor,query_collection,query_member;
+    int query_header;
+
 } t_nc;
 static t_class *nc_class;
 
@@ -247,6 +255,7 @@ static void poll(t_nc *x,int force)
         number(x,"send_dropped",(t_float)s.send_dropped);number(x,"queued",s.queued);
     }
 }
+static void query_tick(t_nc *x);
 static void tick(t_nc *x)
 {
     poll(x,0);
@@ -261,6 +270,7 @@ static void tick(t_nc *x)
         wsj_event_free(e);
     }
     dump_step(x);
+    query_tick(x);
     if (x->manifest_id[0]&&++x->manifest_ticks>=1000) {x->manifest_id[0]=0;x->dump_requested=0;err(x,"manifest_timeout");}
     if (x->subscribe_id[0]&&++x->subscribe_ticks>=1000) {x->subscribe_id[0]=0;ready(x,0);err(x,"subscription_timeout");}
     if (x->latest_id[0]&&++x->latest_ticks>=500) {x->latest_id[0]=0;replace(&x->latest_ids,NULL);err(x,"latest_timeout");}
@@ -280,6 +290,241 @@ static json_t *symbols(int argc,t_atom *argv,size_t max)
         else if(json_array_append_new(a,v)) {json_decref(a);return NULL;}
     }
     return a;
+}
+
+enum { QUERY_NONE, QUERY_HISTORY, QUERY_LATEST, QUERY_MANIFEST };
+static void query_err(t_nc *x,const char *s){symbol(x,"query_error",s);}
+static void query_clear(t_nc *x)
+{
+    x->query_id[0]=0;x->query_kind=QUERY_NONE;x->query_ticks=0;
+    replace(&x->query_ids,NULL);replace(&x->query_channels,NULL);
+}
+static void query_reset(t_nc *x)
+{
+    query_clear(x);replace(&x->query_manifest,NULL);
+}
+static int query_ensure(t_nc *x)
+{
+    if(x->query_client)return 1;
+    wsj_schema schema={.outlets=1,.document=1};
+    x->query_client=wsj_new(&schema);
+    if(!x->query_client||wsj_set_protocol(x->query_client,NC_QUERY_PROTOCOL)!=1||
+       !wsj_server(x->query_client,NC_QUERY_URL)){
+        wsj_destroy(x->query_client);x->query_client=NULL;query_err(x,"initialization_failed");return 0;
+    }
+    x->query_phase=x->query_enabled=-1;
+    return 1;
+}
+static int query_send(t_nc *x,json_t *obj)
+{
+    if(!obj){query_err(x,"out_of_memory");return 0;}
+    char *text=json_dumps(obj,JSON_COMPACT);json_decref(obj);
+    if(!text){query_err(x,"json_encode");return 0;}
+    int rc=wsj_send(x->query_client,text,strlen(text));free(text);
+    if(rc!=1){query_err(x,rc==-1?"not_connected":rc==-2?"send_queue_full":"send_failed");return 0;}
+    return 1;
+}
+static void query_connect(t_nc *x)
+{if(query_ensure(x)&&!wsj_connect(x->query_client,NULL))query_err(x,"invalid_url");}
+static void query_disconnect(t_nc *x)
+{
+    if(x->query_client)wsj_disconnect(x->query_client);
+    query_reset(x);x->query_phase=WSJ_DISCONNECTING;number(x,"query_connected",0);
+}
+static void query_toggle(t_nc *x,t_float f)
+{if(f==1)query_connect(x);else if(f==0)query_disconnect(x);else query_err(x,"invalid_toggle");}
+static void query_server(t_nc *x,t_symbol *s)
+{
+    wsj_url u;
+    if(!wsj_parse_url(s->s_name,&u)){query_err(x,"invalid_url");return;}
+    if(!query_ensure(x))return;
+    if(!wsj_server(x->query_client,s->s_name))query_err(x,"invalid_url");
+    else{query_reset(x);x->query_phase=-1;x->query_connection=0;}
+}
+static void query_retry(t_nc *x,t_float f)
+{
+    if(!isfinite(f)||f<0.1||f>3600){query_err(x,"invalid_retry");return;}
+    if(query_ensure(x))wsj_retry_ms(x->query_client,(unsigned)(f*1000));
+}
+static void query_reconnect(t_nc *x,t_float f){if(query_ensure(x))wsj_reconnect(x->query_client,f!=0);}
+static void query_debug(t_nc *x,t_float f){if(query_ensure(x))wsj_debug(x->query_client,f!=0);}
+static void query_cafile(t_nc *x,t_symbol *s)
+{if(query_ensure(x)&&wsj_set_cafile(x->query_client,s->s_name)!=1)query_err(x,"cafile_requires_disconnect");}
+static int query_available(t_nc *x)
+{
+    if(!x->query_client||x->query_phase!=WSJ_CONNECTED){query_err(x,"not_connected");return 0;}
+    if(x->query_kind!=QUERY_NONE||x->query_manifest){query_err(x,"request_pending");return 0;}
+    return 1;
+}
+/* history LIMIT wind|heartbeat|both ID [ID ...] */
+static void history_method(t_nc *x,t_symbol *s,int argc,t_atom *argv)
+{
+    (void)s;
+    if(argc<3||argv[0].a_type!=A_FLOAT||argv[1].a_type!=A_SYMBOL){
+        query_err(x,"invalid_history_arguments");return;
+    }
+    double limit=atom_getfloat(argv);
+    if(!isfinite(limit)||limit<1||limit>NC_MAX_HISTORY_LIMIT||floor(limit)!=limit){
+        query_err(x,"invalid_history_limit");return;
+    }
+    const char *channel=atom_getsymbol(argv+1)->s_name;
+    json_t *channels=NULL;
+    if(!strcmp(channel,"both"))channels=json_pack("[s,s]","wind","heartbeat");
+    else if(!strcmp(channel,"wind")||!strcmp(channel,"heartbeat"))channels=json_pack("[s]",channel);
+    else{query_err(x,"invalid_history_channels");return;}
+    json_t *ids=symbols(argc-2,argv+2,NC_MAX_HISTORY_SENSORS);
+    if(!ids||!json_array_size(ids)||!nc_sensors_ok(ids,NC_MAX_HISTORY_SENSORS,0)||!channels){
+        if(ids)json_decref(ids);
+        if(channels)json_decref(channels);
+        query_err(x,"invalid_history_sensors");return;
+    }
+    if(!query_available(x)){json_decref(ids);json_decref(channels);return;}
+    next(x,x->query_id,"hist");
+    if(query_send(x,nc_history_request(x->query_id,ids,channels,(int)limit))){
+        x->query_kind=QUERY_HISTORY;x->query_limit=(int)limit;x->query_ticks=0;
+        replace(&x->query_ids,ids);replace(&x->query_channels,channels);
+    }else{x->query_id[0]=0;json_decref(ids);json_decref(channels);}
+}
+static void query_latest_method(t_nc *x,t_symbol *s,int argc,t_atom *argv)
+{
+    (void)s;json_t *ids=symbols(argc,argv,NC_MAX_LATEST);
+    if(!ids||!json_array_size(ids)||!nc_sensors_ok(ids,NC_MAX_LATEST,0)){
+        if(ids)json_decref(ids);
+        query_err(x,"invalid_latest_sensors");return;
+    }
+    if(!query_available(x)){json_decref(ids);return;}
+    next(x,x->query_id,"qlatest");
+    if(query_send(x,nc_request("latest",x->query_id,ids))){
+        x->query_kind=QUERY_LATEST;x->query_ticks=0;replace(&x->query_ids,ids);
+    }else{x->query_id[0]=0;json_decref(ids);}
+}
+static void query_manifest_method(t_nc *x)
+{
+    if(!query_available(x))return;
+    next(x,x->query_id,"qmanifest");
+    if(query_send(x,nc_request("manifest",x->query_id,NULL))){
+        x->query_kind=QUERY_MANIFEST;x->query_ticks=0;
+    }else x->query_id[0]=0;
+}
+static void history_rows(t_nc *x,const json_t *m)
+{
+    /* One bounded full-data message and one atomic compact strike message
+       per sensor. Neither reaches any live event outlet. */
+    const json_t *rows=json_object_get(m,"readings");
+    for(size_t i=0;i<json_array_size(rows);i++){
+        const json_t *r=json_array_get(rows,i),*obs=json_object_get(r,"observations");
+        const char *id=str(json_object_get(r,"sensor_id")),*stamp="--";
+        t_atom full[2+7*NC_MAX_HISTORY_LIMIT],strikes[3+NC_MAX_HISTORY_LIMIT];
+        int n=(int)json_array_size(obs),nw=0;
+        sym(full,id);SETFLOAT(full+1,n);sym(strikes,id);
+        for(int j=0;j<n;j++){
+            const json_t *o=json_array_get(obs,j),*data=json_object_get(o,"data");
+            t_atom *a=full+2+7*j;
+            sym(a,str(json_object_get(o,"kind")));
+            for(int k=1;k<6;k++)scalar(a+k,json_array_get(data,k));
+            sym(a+6,str(json_object_get(o,"received_at")));
+            if(nc_event(o)==NC_WIND){
+                scalar(strikes+3+nw++,json_array_get(data,1));
+                stamp=str(json_object_get(o,"received_at"));
+            }
+        }
+        sym(strikes+1,stamp);SETFLOAT(strikes+2,nw);
+        out(x,"history",2+7*n,full);
+        out(x,"history_strikes",3+nw,strikes);
+    }
+    out(x,"history_end",0,NULL);
+}
+static void query_latest_rows(t_nc *x,const json_t *m)
+{
+    const json_t *rows=json_object_get(m,"readings");
+    for(size_t i=0;i<json_array_size(rows);i++){
+        const json_t *r=json_array_get(rows,i),*o=json_object_get(r,"observation");
+        t_atom a[8];sym(a,str(json_object_get(r,"sensor_id")));
+        if(json_is_null(o)){sym(a+1,"none");out(x,"query_latest",2,a);continue;}
+        sym(a+1,str(json_object_get(o,"kind")));
+        const json_t *data=json_object_get(o,"data");
+        for(int j=1;j<6;j++)scalar(a+j+1,json_array_get(data,j));
+        sym(a+7,str(json_object_get(o,"received_at")));out(x,"query_latest",8,a);
+    }
+}
+static void query_manifest_step(t_nc *x)
+{
+    if(!x->query_manifest)return;
+    json_t *snap=json_incref(x->query_manifest);
+    const json_t *s=json_object_get(snap,"sensors"),*c=json_object_get(snap,"collections");
+    for(int j=0;j<16&&x->query_manifest==snap;j++){
+        t_atom a[4];
+        if(x->query_sensor<json_array_size(s)){
+            const json_t *v=json_array_get(s,x->query_sensor++);
+            sym(a,str(json_object_get(v,"id")));sym(a+1,str(json_object_get(v,"name")));
+            scalar(a+2,json_object_get(v,"latitude"));scalar(a+3,json_object_get(v,"longitude"));
+            out(x,"query_sensor",4,a);
+        }else if(x->query_collection<json_array_size(c)){
+            const json_t *v=json_array_get(c,x->query_collection),*members=json_object_get(v,"members");
+            sym(a,str(json_object_get(v,"id")));
+            if(!x->query_header){sym(a+1,str(json_object_get(v,"name")));sym(a+2,str(json_object_get(v,"category")));
+                x->query_header=1;out(x,"query_collection",3,a);
+            }else if(x->query_member<json_array_size(members)){
+                sym(a+1,str(json_array_get(members,x->query_member++)));out(x,"query_member",2,a);
+            }else{x->query_collection++;x->query_member=0;x->query_header=0;}
+        }else{replace(&x->query_manifest,NULL);out(x,"query_manifest_end",0,NULL);break;}
+    }
+    json_decref(snap);
+}
+static void query_receive(t_nc *x,const json_t *m)
+{
+    const json_t *rid=json_object_get(m,"request_id"),*type=json_object_get(m,"type");
+    if(!x->query_id[0]||!eq(rid,x->query_id))return;
+    if(eq(type,"error")){
+        const json_t *code=json_object_get(m,"code");query_clear(x);
+        query_err(x,nc_string(code,64)?str(code):"server_error");return;
+    }
+    int kind=x->query_kind;
+    int valid=kind==QUERY_HISTORY?nc_history_ok(m,x->query_ids,x->query_channels,x->query_limit):
+        kind==QUERY_LATEST?nc_latest_ok(m,x->query_ids):kind==QUERY_MANIFEST?nc_manifest_ok(m):0;
+    query_clear(x);
+    if(!valid){query_err(x,"invalid_query_reply");return;}
+    if(kind==QUERY_HISTORY)history_rows(x,m);
+    else if(kind==QUERY_LATEST)query_latest_rows(x,m);
+    else{
+        replace(&x->query_manifest,json_incref((json_t*)m));
+        x->query_sensor=x->query_collection=x->query_member=0;x->query_header=0;
+        t_atom a[3];SETFLOAT(a,(t_float)json_integer_value(json_object_get(m,"version")));
+        SETFLOAT(a+1,(t_float)json_array_size(json_object_get(m,"sensors")));
+        SETFLOAT(a+2,(t_float)json_array_size(json_object_get(m,"collections")));
+        out(x,"query_manifest",3,a);
+    }
+}
+static void query_poll(t_nc *x,int force)
+{
+    if(!x->query_client){if(force)number(x,"query_connected",0);return;}
+    wsj_status s;wsj_get_status(x->query_client,&s);
+    int fresh=s.phase==WSJ_CONNECTED&&x->query_connection!=s.connection_serial;
+    if(fresh)x->query_connection=s.connection_serial;
+    if(fresh||(x->query_phase==WSJ_CONNECTED&&s.phase!=WSJ_CONNECTED))query_reset(x);
+    if(force||x->query_enabled!=s.enabled){x->query_enabled=s.enabled;number(x,"query_enabled",s.enabled);}
+    if(force||fresh||x->query_phase!=(int)s.phase){
+        x->query_phase=s.phase;symbol(x,"query_state",wsj_phase_name(s.phase));
+        number(x,"query_connected",s.phase==WSJ_CONNECTED);
+    }
+    if(x->query_error_serial!=s.error_serial){x->query_error_serial=s.error_serial;query_err(x,s.error);}
+    if(force){number(x,"query_received",(t_float)s.received);number(x,"query_dropped",(t_float)s.dropped);}
+}
+static void query_status(t_nc *x){query_poll(x,1);}
+static void query_tick(t_nc *x)
+{
+    if(!x->query_client)return;
+    query_poll(x,0);
+    for(int i=0;i<4;i++){
+        wsj_event *e=wsj_pop(x->query_client);if(!e)break;
+        if(e->error)query_err(x,e->error);
+        else if(e->root&&x->query_phase==WSJ_CONNECTED)query_receive(x,e->root);
+        if(e->raw)post("netchimes query: %s %lu bytes %s",e->outbound?"sent":"received",
+            (unsigned long)e->raw_len,e->root?str(json_object_get(e->root,"type")):"");
+        wsj_event_free(e);
+    }
+    query_manifest_step(x);
+    if(x->query_id[0]&&++x->query_ticks>=500){query_clear(x);query_err(x,"query_timeout");}
 }
 static void subscribe_method(t_nc *x,t_symbol *s,int argc,t_atom *argv)
 {
@@ -336,7 +581,8 @@ static void status(t_nc *x) {poll(x,1);}
 static void destroy(t_nc *x)
 {
     if(x->clock){clock_unset(x->clock);clock_free(x->clock);}
-    wsj_destroy(x->client);
+    wsj_destroy(x->client);wsj_destroy(x->query_client);
+    query_reset(x);
     json_t *values[]={x->sensors,x->channels,x->manifest,x->sent_sensors,x->sent_channels,x->latest_ids};
     for(size_t i=0;i<sizeof(values)/sizeof(values[0]);i++)if(values[i])json_decref(values[i]);
 }
@@ -375,4 +621,16 @@ void nc_pd_setup(void)
     class_addmethod(nc_class,(t_method)retry,gensym("retry"),A_FLOAT,0);
     class_addmethod(nc_class,(t_method)reconnect,gensym("reconnect"),A_FLOAT,0);
     class_addmethod(nc_class,(t_method)cafile,gensym("cafile"),A_DEFSYM,0);
+    class_addmethod(nc_class,(t_method)query_connect,gensym("queryconnect"),0);
+    class_addmethod(nc_class,(t_method)query_disconnect,gensym("querydisconnect"),0);
+    class_addmethod(nc_class,(t_method)query_toggle,gensym("query"),A_FLOAT,0);
+    class_addmethod(nc_class,(t_method)query_server,gensym("queryserver"),A_SYMBOL,0);
+    class_addmethod(nc_class,(t_method)history_method,gensym("history"),A_GIMME,0);
+    class_addmethod(nc_class,(t_method)query_latest_method,gensym("querylatest"),A_GIMME,0);
+    class_addmethod(nc_class,(t_method)query_manifest_method,gensym("querymanifest"),0);
+    class_addmethod(nc_class,(t_method)query_status,gensym("querystatus"),0);
+    class_addmethod(nc_class,(t_method)query_retry,gensym("queryreconnectrate"),A_FLOAT,0);
+    class_addmethod(nc_class,(t_method)query_reconnect,gensym("queryreconnect"),A_FLOAT,0);
+    class_addmethod(nc_class,(t_method)query_debug,gensym("querydebug"),A_FLOAT,0);
+    class_addmethod(nc_class,(t_method)query_cafile,gensym("querycafile"),A_DEFSYM,0);
 }

@@ -1,4 +1,4 @@
-# wsjson 0.2.0
+# wsjson 0.3.0
 
 A native Pure Data (Pd Vanilla) C external for bidirectional WebSocket
 communication and field-based JSON routing. Not tied to a particular server
@@ -247,3 +247,28 @@ See [TESTING.md](TESTING.md) for validation scope and repeatable tests.
 - tests/: C unit tests and a Python loopback WebSocket server.
 
 Dependencies: libwebsockets and Jansson. Written to be built against Pd Vanilla.
+
+
+## Independent netChimes query connection (0.3.0)
+
+The existing `[wsjson @netchimes]` mode and `[netchimes]` abstraction
+now support two independent transports: live `wss://mediatedspaces.net:7778/`
+with subprotocol `netchimes.v2`, and query
+`wss://mediatedspaces.net:7779/` with `netchimes.query.v2` (query service
+must be separately installed and enabled on the server). Each has its
+own connection, retry state, status, request IDs and worker queue.
+Live `connect` and subscription controls are unchanged; the query
+transport is lazily created on first configuration/connect.
+
+Send `queryconnect` (or `query 1`) independently of live `connect`.
+Then, when `query_connected 1` appears:
+`history 100 wind nrf52840:0123456789abcdef`. The actual sensor ID must
+be registered. See the netchimes abstraction documentation for full
+history formats, query configuration and querying latest/manifest.
+Historical data never appears in the live wind, heartbeat or serendipity
+outlets. Generic selector-based wsjson mode is unchanged and can connect
+manually to either service with the corresponding subprotocol.
+
+The installed `[netchimesQuery]` convenience abstraction only needs
+query commands and one metadata outlet. `[hexHistory]` consumes the
+atomic `history_strikes` response directly; no SSH or Python bridge.

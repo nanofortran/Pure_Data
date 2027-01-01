@@ -425,5 +425,5 @@ void wsjson_setup(void)
     class_addmethod(wsjson_class, (t_method)wsjson_send_named, gensym("sendvalue"), A_GIMME, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_sendtext, gensym("sendtext"), A_GIMME, 0);
     class_addmethod(wsjson_class, (t_method)wsjson_sendtext, gensym("sendjson"), A_GIMME, 0);
-    post("wsjson 0.2.0: bidirectional WebSocket / JSON interface");
+    post("wsjson 0.3.0: bidirectional WebSocket / JSON interface");
 }

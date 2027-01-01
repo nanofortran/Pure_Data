@@ -1,5 +1,5 @@
-#N canvas 80 60 1050 660 12;
-#X text 24 15 netchimes 0.1.0 - public netChimes v2 listener (requires wsjson 0.2.0);
+#N canvas 80 60 1050 820 12;
+#X text 24 15 netchimes 0.2.0 - live + query (requires wsjson 0.3.0);
 #X text 24 44 Connect is initially off. The default endpoint is wss://mediatedspaces.net:7778/.;
 #X obj 24 85 tgl 20 0 empty empty CONNECT 24 10 0 12 #fcfcfc #000000 #000000 0 1;
 #X msg 172 84 server wss://mediatedspaces.net:7778/;
@@ -33,6 +33,13 @@
 #X text 24 550 Manifest rows and latest saved readings arrive only on the right outlet. No historical wind replay.;
 #X text 24 580 Replace the example sensor ID and collection ID with actual IDs reported by manifest.;
 #X text 24 610 Subscription is restored automatically on reconnect. No login or gateway key is needed.;
+#X msg 24 650 queryconnect;
+#X msg 170 650 querydisconnect;
+#X msg 350 650 queryserver wss://mediatedspaces.net:7779/;
+#X msg 24 690 history 100 wind nrf52840:0123456789abcdef;
+#X msg 550 690 querymanifest;
+#X msg 24 730 querylatest nrf52840:0123456789abcdef;
+#X text 24 770 Query socket is independent of live socket. Connect both to receive live events and history.;
 #X connect 2 0 19 0;
 #X connect 3 0 19 0;
 #X connect 4 0 19 0;
@@ -58,3 +65,9 @@
 #X connect 23 0 24 0;
 #X connect 23 1 25 0;
 #X connect 23 2 26 0;
+#X connect 34 0 19 0;
+#X connect 35 0 19 0;
+#X connect 36 0 19 0;
+#X connect 37 0 19 0;
+#X connect 38 0 19 0;
+#X connect 39 0 19 0;

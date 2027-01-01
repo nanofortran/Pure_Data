@@ -27,6 +27,19 @@ int main(void)
     assert(nc_event(latest)==NC_INVALID);
     json_array_set_new(json_object_get(w,"data"),1,json_integer(7));
     assert(nc_event(w)==NC_INVALID&&!nc_latest_ok(latest,ids));
+    json_array_set_new(json_object_get(w,"data"),1,json_integer(3));
+    json_t *channels=parse("[\"wind\",\"heartbeat\"]");
+    json_t *request=nc_history_request("h1",ids,channels,100);
+    assert(request&&json_integer_value(json_object_get(request,"limit"))==100);
+    assert(!nc_history_request("h1",ids,channels,101));
+    json_t *hist=json_pack("{s:s,s:i,s:O,s:[{s:s,s:[O,O]}]}", "type","history","limit",100,
+        "channels",channels,"readings","sensor_id","nrf52840:0123456789abcdef","observations",w,h);
+    assert(nc_history_ok(hist,ids,channels,100));assert(nc_event(hist)==NC_INVALID);
+    json_t *windonly=parse("[\"wind\"]");
+    assert(!nc_history_ok(hist,ids,windonly,100));
+    json_object_set_new(w,"received_at",json_string("2027-01-01T00:00:00.000Z"));
+    assert(!nc_history_ok(hist,ids,channels,100)); /* chronological validation */
+    json_decref(windonly);json_decref(hist);json_decref(request);json_decref(channels);
     json_decref(latest);json_decref(w);json_decref(h);
     json_t *no=parse("[\"*\",\"nrf52840:0123456789abcdef\"]");
     assert(!nc_sensors_ok(no,512,1));json_decref(no);

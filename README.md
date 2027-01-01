@@ -10,13 +10,14 @@ externals, reusable abstractions and instruments developed for the
 | Project | Version | Description |
 | --- | --- | --- |
 | [icecast~](externals/icecast/) | 0.1.0 | Icecast audio streaming external; see its README for macOS and Linux builds. |
-| [wsjson](externals/websocket/) | 0.2.0 | WebSocket JSON client with filtering and reconnect support; see its README for build and usage notes. |
+| [wsjson](externals/websocket/) | 0.3.0 | WebSocket JSON client with filtering, reconnect support, and independent live and query sockets in netChimes mode. |
 
 ## Pure Data Vanilla abstractions
 
 | Project | Version | Description |
 | --- | --- | --- |
-| [netchimes](abstractions/netchimes/) | 0.1.0 | Public v2 listener with discovery, subscriptions, and separately routed events; requires wsjson 0.2.0. |
+| [netchimes](abstractions/netchimes/) | 0.2.0 | Public v2 live listener and historical query client; includes query-only `netchimesQuery`; requires wsjson 0.3.0. |
+| [hexHistory](abstractions/hexHistory/) | 0.2.0 | Native Pd visualization of twelve overlapping hexagrams derived from public netChimes strike history; requires wsjson 0.3.0 and compiled hexHistoryCore. |
 | [castYarrow](abstractions/castYarrow/) | 0.1.0 | Independent I Ching casting abstraction simulating the yarrow-stalk procedure. |
 | [hexSequencer](abstractions/hexSequencer/) | 0.3.0 | Independent self-modifying quaternary-hexagram sequencer; MIDI pitch, note length and event bang with independently cast pitch and duration tables. |
 | [grainVoice](abstractions/grainVoice/) | 0.1.0 | Single grain voice, staggered grain trains, sample loader and graphical control abstraction; baseline for hexGrain. |
@@ -91,3 +92,4 @@ test was performed for the synthesis package imports. For hexFM 0.4.1, patch, se
 ## hexSample~ and event sequencing
 
 Open [hexSample-help.pd](instruments/hexSample/hexSample-help.pd) for the coupled hexSequencer 0.3.0 / hexSample~ 0.1.0 demonstration. The sampler has six resizable slots, synthetic diagnostic buffers for the help patch, one-shot and gated voices, pitch-rate transposition and smooth quaternary playback/spatial trajectories. The original seven sequencer outlets remain compatible; the new independent note duration, event bang and atomic note message are appended. Static/model tests passed; live Pd audio, CPU and visual checks remain pending.
+

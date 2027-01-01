@@ -132,3 +132,48 @@ int nc_latest_ok(const json_t *m, const json_t *ids)
     }
     return 1;
 }
+
+int nc_history_channels_ok(const json_t *a)
+{
+    if(!json_is_array(a)||json_array_size(a)<1||json_array_size(a)>2||!unique_array(a))return 0;
+    for(size_t i=0;i<json_array_size(a);i++)
+        if(!eq(json_array_get(a,i),"wind")&&!eq(json_array_get(a,i),"heartbeat"))return 0;
+    return 1;
+}
+json_t *nc_history_request(const char *id,const json_t *sensors,const json_t *channels,int limit)
+{
+    if(!nc_sensors_ok(sensors,NC_MAX_HISTORY_SENSORS,0)||!json_array_size(sensors)||
+        !unique_array(sensors)||!nc_history_channels_ok(channels)||limit<1||limit>NC_MAX_HISTORY_LIMIT)
+        return NULL;
+    return json_pack("{s:s,s:s,s:s,s:O,s:O,s:i}",
+        "type","request","request","history","request_id",id,
+        "sensors",sensors,"channels",channels,"limit",limit);
+}
+int nc_history_ok(const json_t *m,const json_t *ids,const json_t *channels,int limit)
+{
+    if(!eq(json_object_get(m,"type"),"history")||
+        !json_is_integer(json_object_get(m,"limit"))||
+        json_integer_value(json_object_get(m,"limit"))!=limit||
+        !json_equal(json_object_get(m,"channels"),channels))return 0;
+    const json_t *rows=json_object_get(m,"readings");
+    if(!json_is_array(rows)||json_array_size(rows)!=json_array_size(ids))return 0;
+    for(size_t i=0;i<json_array_size(rows);i++){
+        const json_t *r=json_array_get(rows,i),*id=json_object_get(r,"sensor_id"),
+            *obs=json_object_get(r,"observations");
+        if(!json_equal(id,json_array_get(ids,i))||!json_is_array(obs)||json_array_size(obs)>(size_t)limit)return 0;
+        const char *previous=NULL;
+        for(size_t j=0;j<json_array_size(obs);j++){
+            const json_t *o=json_array_get(obs,j),*data=json_object_get(o,"data");
+            nc_event_kind k=nc_event(o);
+            if((k!=NC_WIND&&k!=NC_HEARTBEAT)||!json_equal(id,json_array_get(data,0)))return 0;
+            int allowed=0;
+            for(size_t c=0;c<json_array_size(channels);c++)
+                if(eq(json_array_get(channels,c),k==NC_WIND?"wind":"heartbeat"))allowed=1;
+            if(!allowed)return 0;
+            const char *stamp=json_string_value(json_object_get(o,"received_at"));
+            if(previous&&strcmp(previous,stamp)>0)return 0;
+            previous=stamp;
+        }
+    }
+    return 1;
+}

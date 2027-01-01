@@ -1,6 +1,23 @@
-# Testing wsjson 0.2.0
+# Testing wsjson 0.3.0
 
-## Current release validation
+## Current 0.3.0 release validation
+
+- Three C test executables pass with Jansson 2.14 and Pd 0.55-2 headers.
+  Query coverage includes distinct transports and reconnect state, strict
+  request correlation, historical chronology and empty history, manifest
+  and latest replies, and no historical events on live outlets.
+- In a real headless Pd 0.55-2 runtime, with an explicitly mocked WebSocket
+  transport, the new query abstraction and hexHistory panel processed eight
+  chronological wind events into twelve complete packed hexagrams (3414)
+  and reported all 318 / 318 GUI bindings. This is a Pd integration test
+  with synthetic observations, not a live network test.
+- Server-side query tests separately cover a real local TLS/WebSocket
+  handshake, read-only bounded history, and rejection of gateway credentials
+  and live-only commands.
+- A full native build with libwebsockets for this release and production
+  query connection on macOS/Linux remain to be tested.
+
+## Previous 0.2.0 release validation
 
 The parser, protocol and mocked Pd adapter tests pass with Jansson 2.14
 and Pd 0.55.2 headers. The adapter tests exercise the real C state logic,
@@ -108,3 +125,14 @@ after three events; confirm automatic re-subscription after each reconnect.
 Run with `--no-subprotocol` to verify a missing negotiated token is rejected.
 For production, use the default server message and replace test IDs with
 real IDs from the manifest. No gateway keys or admin password are needed.
+
+
+## Query extension (0.3.0)
+
+The C tests exercise the independent query client, request routing
+to the correct transport, reply correlation, historical isolation,
+empty sequences, manifest/latest query replies and query reconnect
+without changing the live connection. The query service's real TLS/WSS
+tests are in netChimes2027 servers/v2/test/query.test.mjs.
+Physical macOS compilation and actual deployed dual-socket connectivity
+remain required before calling this release production-tested.
